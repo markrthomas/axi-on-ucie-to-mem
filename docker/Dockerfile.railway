@@ -18,8 +18,7 @@ COPY . /work
 # Same run-time settings as the `full` stage (see the Dockerfile for why).
 ENV ICARUS_BIN_DIR=/usr/bin
 ENV VL_JOBS=2
-RUN chmod +x /work/metrics/capture.sh /work/metrics/collect.py \
-             /work/metrics/dashboard.py /work/metrics/stamp.py \
+RUN chmod +x /work/metrics/collect.py /work/metrics/dashboard.py \
     && chmod +x /work/docker/*.sh
 
 ENTRYPOINT ["/work/docker/entrypoint.sh"]
