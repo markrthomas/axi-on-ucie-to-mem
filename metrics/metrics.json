@@ -1,0 +1,184 @@
+{
+  "title": "axi-on-ucie-to-mem",
+  "title_html": "AXI-Lite over UCIe (AoU) &rarr; memory",
+  "headline_coverage": "line:sim/coverage.info",
+  "rtl": {
+    "dir": "rtl",
+    "top": "axi_ucie_mem_top"
+  },
+  "auto": {
+    "design": true,
+    "formal": true,
+    "junit": false,
+    "lcov": true,
+    "resource": true,
+    "lint": true,
+    "ai": true,
+    "code_lines": true
+  },
+  "lcov_globs": [
+    "coverage.info"
+  ],
+  "steps": [
+    {
+      "flow": "ci",
+      "scope": "lint",
+      "at": "start",
+      "regex": "^\\[LINT\\] iverilog"
+    },
+    {
+      "flow": "ci",
+      "scope": "eda-check",
+      "at": "start",
+      "regex": "^\\[EDA\\]"
+    },
+    {
+      "flow": "ci",
+      "scope": "cocotb",
+      "at": "start",
+      "regex": "^\\[TEST\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "sv",
+      "at": "start",
+      "regex": "^\\[SV\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "pack",
+      "at": "start",
+      "regex": "^\\[PACK\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "act",
+      "at": "start",
+      "regex": "^\\[ACT\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "reorder",
+      "at": "start",
+      "regex": "^\\[ROB\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "ooo",
+      "at": "start",
+      "regex": "^\\[OOO\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "mrp",
+      "at": "start",
+      "regex": "^\\[MRP\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "systemc",
+      "at": "start",
+      "regex": "^\\[SC\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "coverage",
+      "at": "start",
+      "regex": "^\\[COVERAGE\\] "
+    },
+    {
+      "flow": "ci",
+      "scope": "formal",
+      "at": "start",
+      "regex": "^\\[FORMAL\\] "
+    }
+  ],
+  "banners": [
+    {
+      "scope": "sv",
+      "name": "reads_checked",
+      "unit": "checks",
+      "regex": "\\[SV-TB\\] PASS: (\\d+) reads checked",
+      "match": "first"
+    },
+    {
+      "scope": "pack",
+      "name": "checks",
+      "unit": "checks",
+      "regex": "\\[PACK-TB\\] PASS: (\\d+) checks",
+      "match": "first"
+    },
+    {
+      "scope": "act",
+      "name": "checks",
+      "unit": "checks",
+      "regex": "\\[ACT-TB\\] PASS: (\\d+) checks",
+      "match": "first"
+    },
+    {
+      "scope": "reorder",
+      "name": "checks",
+      "unit": "checks",
+      "regex": "\\[ROB-TB\\] PASS: (\\d+) checks",
+      "match": "first"
+    },
+    {
+      "scope": "ooo",
+      "name": "read_beats",
+      "unit": "checks",
+      "regex": "\\[OOO-TB\\] PASS: (\\d+) read beats checked",
+      "match": "first"
+    },
+    {
+      "scope": "ooo",
+      "name": "overtakes_r",
+      "unit": "checks",
+      "regex": "PASS: \\d+ read beats checked, (\\d+) R \\+",
+      "match": "first"
+    },
+    {
+      "scope": "ooo",
+      "name": "overtakes_b",
+      "unit": "checks",
+      "regex": "read beats checked, \\d+ R \\+ (\\d+) B ",
+      "match": "first"
+    },
+    {
+      "scope": "mrp",
+      "name": "read_beats",
+      "unit": "checks",
+      "regex": "\\[MRP-TB\\] PASS: \\d+ planes, (\\d+) read beats",
+      "match": "first"
+    },
+    {
+      "scope": "mrp",
+      "name": "planes",
+      "unit": "checks",
+      "regex": "\\[MRP-TB\\] PASS: (\\d+) planes",
+      "match": "first"
+    },
+    {
+      "scope": "systemc",
+      "name": "reads_checked",
+      "unit": "checks",
+      "regex": "\\[SC-TB\\] PASS: (\\d+) reads checked",
+      "match": "first"
+    }
+  ],
+  "kpis": [
+    [
+      "coverage",
+      "func_coverage_pct"
+    ],
+    [
+      "test",
+      "cocotb_tests_passing"
+    ]
+  ],
+  "sections": [
+    [
+      "test",
+      "Per-env checks (gate banners)"
+    ]
+  ]
+}

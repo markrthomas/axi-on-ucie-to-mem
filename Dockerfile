@@ -242,11 +242,10 @@ ENV ICARUS_BIN_DIR=/usr/bin
 # smallest instances, or raise it (or set VL_JOBS=0) where RAM is ample.
 ENV VL_JOBS=2
 # Model provider (SWARM_MODEL_PROVIDER, default anthropic; AOU_MODEL_PROVIDER still accepted) and the post-gate
-# metrics step (CI_TARGET=metrics-capture POST_BATCH="make metrics dashboard", replacing AOU_POST_METRICS=1) are
-# dv-swarm-kit run-time knobs now - see .claude/swarm.env and docs/DOCKER.md.  Keys are never baked in.
-# metrics/*.sh and *.py are invoked directly by the metrics-capture / POST_BATCH path.
-RUN chmod +x /work/metrics/capture.sh /work/metrics/collect.py \
-             /work/metrics/dashboard.py /work/metrics/stamp.py
+# metrics step (METRICS=yes: the batch runs `make metrics` over METRICS_FLOWS + `make dashboard`, or
+# POST_BATCH="make metrics dashboard") are dv-swarm-kit run-time knobs - see .claude/swarm.env and docs/DOCKER.md.
+# Keys are never baked in.
+RUN chmod +x /work/metrics/collect.py /work/metrics/dashboard.py
 # dv-swarm-kit scripts (entrypoint, swarm, provider switch) run from the repo copy.
 RUN chmod +x /work/docker/*.sh
 

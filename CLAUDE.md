@@ -75,13 +75,13 @@ license-gated flow degrades gracefully (prints a skip, exits 0). See
 - **After any `rtl/` change, run `make -C uvm eda` and commit** the regenerated
   `eda/vcs_uvm/design.sv` — `make check` runs `eda-check`, which **fails** if that
   single EDA-Playground design file is stale vs `rtl/`.
-- **Metrics are NOT on the gate.** `metrics/` (`make metrics-capture`,
-  `make metrics`, `make dashboard`) is opt-in and runs *after* a completed gate.
+- **Metrics are NOT on the gate.** `metrics/` (`make metrics`, `make dashboard`;
+  the shared dv-swarm-kit collector since 2026-12-03) is opt-in and runs *after* a completed gate.
   Never fold it into `check`/`regress`/`ci`, and never make a DV env do extra work
   to produce a number — *measurement must not change the thing it measures*. Every
   value is tagged `measured | estimated | not_attributable` (a schema `CHECK`), and
   a metric that could only be had by perturbing a timed run is **dropped with the
-  reason recorded**, never taken. See `docs/NOTES.md` → "Metrics DB".
+  reason recorded**, never taken. See `docs/NOTES.md` → "Metrics DB" and `metrics/README.md`.
 
 ## DV env map (what each proves)
 
@@ -220,7 +220,8 @@ Return findings as verdict + evidence (file:line / command + 3-10 line excerpt) 
 
 **DV metrics + dashboard** (`metrics/`, kit-owned code; this repo's `metrics/metrics.json` says what it measures):
 `make metrics` (runs + measures `METRICS_FLOWS`, parses real artifacts, runs an out-of-gate yosys generic synth +
-verilator lint into `metrics/metrics.db`: verification / design / compute / AI domains, advisory regression flags),
+verilator lint into `metrics/metrics.db`: verification / design / compute / AI domains incl. tokens and cost per
+changed line, advisory regression flags),
 `make dashboard` (`metrics/dashboard.html`), `make rr-metrics RUN=..`, `make railway-import`. Every value is measured / estimated /
 not_attributable; a missing artifact is NOT_RUN, never filled in. Metrics are **not on the gate**: never add them to
 `regress`/`check`/`ci`, never make a DV env do extra work for a number. `METRICS_IMPL=repo` = the repo keeps its own
