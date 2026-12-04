@@ -198,13 +198,6 @@ help:
 	@echo "    make tools             # verify toolchain + install missing light tiers (TOOLS_HEAVY=1 builds src Verilator)"
 	@echo "    make tools-check       # verify only, install nothing (non-zero exit iff a CORE tool is absent)"
 	@echo ""
-	@echo "  Metrics & dashboard (opt-in, POST-gate — never part of check/regress/ci; dv-swarm-kit metrics/):"
-	@echo "    make metrics           # run + measure METRICS_FLOWS (default ci: wall, core-s, peak RSS, per-env step"
-	@echo "                           #   times), parse its banners + coverage/formal/fcov, yosys synth + lint"
-	@echo "                           #   -> metrics/metrics.db  (METRICS_ARGS=--no-synth to skip the yosys pass)"
-	@echo "    make dashboard         # regenerate the self-contained metrics/dashboard.html (no external requests)"
-	@echo "                           #   every value is tagged measured | estimated | not attributable"
-	@echo ""
 	@echo "  Debug logging (one knob, every env — see README 'Debug logging'):"
 	@echo "    VERBOSE=0               # default: no extra output (byte-identical stdout)"
 	@echo "    VERBOSE=1               # decoded AoU flit trace + per-beat AXI transactions"
@@ -219,9 +212,7 @@ help:
 	@echo "    make rr-replay         # rerun dv/random/corpus.json; entries with fixed=true must PASS"
 	@echo ""
 	@echo "  Other: make clean"
-	@echo "  swarm      Swarm A (verification) via Claude Code; swarm-rr = Swarm B (random regression); swarm-dry = show the command"
-	@echo "  batch      the Railway batch (docker/entrypoint.sh ci); board = swarm status; heavy T=<t> = one heavy target at a time"
-	@echo "  swarm-profile / swarm-kit-check   print .claude/swarm.env / check kit drift (shared kit: markrthomas/dv-swarm-kit)"
+	@$(MAKE) --no-print-directory help-kit
 
 # --- tests -------------------------------------------------------------------
 # run_one_test runs a SINGLE cocotb test in its own simulation and fails the
