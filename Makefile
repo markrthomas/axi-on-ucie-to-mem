@@ -75,7 +75,11 @@ IVERILOG_FLAGS       ?= -g2012 -Wall
 VERILATOR_LINT_FLAGS ?= --lint-only -Wall -Wno-DECLFILENAME
 
 # Verilator coverage harness (sim/sim_main.cpp -> lcov coverage.info).
-VERILATOR_ROOT := $(shell v=$$(command -v verilator 2>/dev/null); [ -n "$$v" ] && realpath "$$(dirname "$$v")/../share/verilator")
+# Asked from the verilator on PATH itself (`--getenv`), not guessed from its path: the old
+# `$(dirname verilator)/../share/verilator` guess broke for a symlinked binary and for an
+# in-tree build (~/verilator/bin -> root ~/verilator).  `env -u` keeps a stale exported
+# VERILATOR_ROOT (e.g. from oss-cad-suite's environment) from leaking in.
+VERILATOR_ROOT := $(shell env -u VERILATOR_ROOT verilator --getenv VERILATOR_ROOT 2>/dev/null)
 VERILATOR_INC  := $(VERILATOR_ROOT)/include
 VERILATOR_CPP  := $(VERILATOR_INC)/verilated.cpp $(VERILATOR_INC)/verilated_cov.cpp \
                   $(VERILATOR_INC)/verilated_threads.cpp
