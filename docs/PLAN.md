@@ -213,6 +213,10 @@ four SymbiYosys proofs run by `make regress`/`make ci` (see F4).
   collection runs afterwards (CI post-gate step, `AOU_POST_METRICS=1` in the
   container, `make metrics-capture && make metrics` locally). Schema and
   coefficient provenance: [`docs/NOTES.md`](NOTES.md).
+  **Moved to the shared dv-swarm-kit collector + dashboard (2026-12-03, kit v0.6.0)** so every RTL/DV repo
+  has the same metrics and look: history converted row by row (`metrics/legacy/`), coefficients carried over,
+  the gate now measured as the `ci` flow (rusage + per-env step timestamps) instead of `metrics-capture`;
+  per-agent AI rows (from a swarm stream-json) not carried over, tokens / cost per changed line added.
 - **`.github/workflows/ci.yml`** — GitHub Actions running `make ci`.
 - **`README.md`** — mirror `../uvm_review/README.md` depth: architecture +
   mermaid diagrams, a spec→RTL field-mapping table, per-env run instructions, a

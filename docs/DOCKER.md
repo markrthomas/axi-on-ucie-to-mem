@@ -12,7 +12,7 @@
 > | `docker/provider-env.sh`, `AOU_MODEL_PROVIDER` | kit `docker/provider-env.sh`, `SWARM_MODEL_PROVIDER` (`AOU_MODEL_PROVIDER` still accepted); Claude tiers use the CLI defaults unless `ANTHROPIC_DEFAULT_*_MODEL` is set; Kimi pins unchanged |
 > | `docker/render-metrics.py`, `AOU_METRICS_JSON` | `docker/last-run-metrics.json` written by `docker/swarm.sh` (tokens per model, cost) |
 > | `AOU_CI_QUIET` (Railway log trimming) | `LOG_QUIET` (same default: on when Railway is detected; full log in `logs/batch.log`) |
-> | `AOU_POST_METRICS=1` | `CI_TARGET=metrics-capture POST_BATCH="make metrics dashboard"` (service variables) |
+> | `AOU_POST_METRICS=1` | `METRICS=yes` (or `POST_BATCH="make metrics dashboard METRICS_FLOWS="`) (service variables) |
 > | `/usr/local/bin/entrypoint.sh` | `/work/docker/entrypoint.sh` (same `make <targets>` / no-args = `make ci` behaviour) |
 >
 > `railway.toml` comes from the kit (v0.3.10+): on-demand deploys, `docker/Dockerfile.railway` built from CI's public `dv-tools:tools-main` toolchain.
@@ -169,100 +169,32 @@ Entrypoint dispatch:
 
 ---
 
-## Post-gate metrics step (`AOU_POST_METRICS`)
+## Post-gate metrics step
 
-`make metrics` / `make dashboard` collect the per-run design / verification /
-compute / AI numbers into the committed `metrics/metrics.db` and render
-`metrics/dashboard.html`. They are **opt-in and outside the gate** — no
-`check`/`regress`/`ci` target depends on them, they never write the DB on the
-gate path, and they never run synthesis inside a timed DV run. The governing
-rule is *measurement must never change the thing it measures*; the full
-rationale and schema live in [`NOTES.md`](NOTES.md).
+`make metrics` / `make dashboard` (the shared dv-swarm-kit collector since 2026-12-03; [`../metrics/README.md`](../metrics/README.md))
+collect the per-run verification / design / compute / AI numbers into the committed `metrics/metrics.db` and
+render `metrics/dashboard.html`. They are **opt-in and outside the gate** — no `check`/`regress`/`ci` target
+depends on them; `make metrics` measures the gate from the outside (wall clock + rusage of the make tree; output
+read through a pipe whose lines get timestamps) and runs its own yosys / Verilator lint passes after it. The
+governing rule is *measurement must never change the thing it measures*; see [`NOTES.md`](NOTES.md).
 
-In the image the whole thing is behind one knob, **off by default**:
+In the container it is the kit's run-time knobs, **off by default** (`METRICS=no` in `.claude/swarm.env`):
 
 ```bash
-# unchanged behaviour — byte-identical to before
-docker run --rm aou-dv
-
-# gate + post-gate metrics collection + dashboard regeneration
-docker run --rm -e AOU_POST_METRICS=1 aou-dv
-
-# works for a single environment too
-docker run --rm -e AOU_POST_METRICS=1 aou-dv make ooo
+docker run --rm aou-dv                                   # unchanged: the gate only (CI_TARGET=ci)
+docker run --rm -e METRICS=yes aou-dv                    # gate measured by `make metrics` (METRICS_FLOWS, default ci) + dashboard
+docker run --rm -e POST_BATCH="make metrics dashboard METRICS_FLOWS=" aou-dv   # gate, then collect from its artifacts
 ```
 
-With the knob set, the entrypoint:
-
-1. runs the gate through `metrics/capture.sh`, which wraps it in
-   `/usr/bin/time -v` (exact wall clock, core-seconds, peak RSS, %CPU) and a
-   timestamped `tee`. This observes the gate from the **outside** only — no work
-   is added inside any timed DV run, and there is deliberately **no `stdbuf` and
-   no `LD_PRELOAD`** (see "Live log streaming" below);
-2. **captures the gate's exit status**;
-3. runs `make metrics` then `make dashboard`, each of which may fail harmlessly
-   — a failure only prints;
-4. exits with the **gate's** status from step 2.
-
-So the metrics step is strictly additive: it **cannot** turn a green gate red,
-nor a red one green. (Verified by inducing a collector crash: the run still
-exited `0`.)
-
-### Knobs
+With `METRICS=yes` the batch exit status is the collector's (non-zero iff a row is FAIL, i.e. the gate or a proof
+failed); `POST_BATCH` is additive and cannot change the gate's verdict. On Railway set the same as service
+variables; results are published to the `metrics-data` branch (`make railway-import` merges them locally).
 
 | variable | default | effect |
 |----------|---------|--------|
-| `AOU_POST_METRICS` | `0` | `1` enables the post-gate capture + collect + dashboard sequence described above |
-| `AOU_CAPTURE_DIR` | `metrics/_capture` | where `metrics/capture.sh` writes `<label>.log` / `<label>.time` (gitignored, transient) |
-| `AOU_STREAM_JSON` | `metrics/_capture/swarm-stream.jsonl` | where `docker/swarm.sh` tees the raw agent event stream, which is the **only** source of per-agent numbers (`modelUsage` is per-model and aggregates subagents). Set it empty to skip |
-| `METRICS_ARGS` | empty | extra flags for the collector, e.g. `--no-synth` to skip the yosys pass |
-| `DASH_RUNS` | `20` | how many recent runs the dashboard trends |
-
-On **Railway**, set `AOU_POST_METRICS=1` as a service variable (Step 3 below) —
-nothing else changes; the job still exits with the gate's verdict.
-
-### In GitHub Actions
-
-CI runs the gate through the same `metrics/capture.sh` wrapper and then a
-**post-gate** `make metrics` + `make dashboard` step marked
-`continue-on-error: true`, uploading `metrics/dashboard.html` (plus the DB and
-the gate timing capture) as the `metrics-dashboard` artifact. Because the
-dashboard is a single self-contained file — inlined CSS/JS/data, no external
-requests, a property the generator verifies before writing — the artifact opens
-and renders exactly as it does locally.
-
-> **⚠ Not yet applied to `.github/workflows/ci.yml`.** The swarm's GitHub token
-> lacks the `workflows` permission, so it could not push a workflow change. A
-> human needs to apply the step below once; nothing else in this feature depends
-> on it (the container path and the local `make` targets work today).
->
-> ```yaml
->       # Replace the existing `make ci` step's `run:` with the capture wrapper.
->       - name: make ci
->         run: |
->           metrics/capture.sh gate make ci
->
->       # ...then add these two steps after it.
->       - name: Collect metrics (post-gate, cannot fail the gate)
->         continue-on-error: true
->         run: |
->           make metrics
->           make dashboard
->
->       - name: Upload metrics dashboard
->         if: always()
->         continue-on-error: true
->         uses: actions/upload-artifact@v7
->         with:
->           name: metrics-dashboard
->           path: |
->             metrics/dashboard.html
->             metrics/metrics.db
->             metrics/_capture/gate.time
->           if-no-files-found: ignore
-> ```
-
----
+| `METRICS` | `no` | `yes`: the batch runs `make metrics` + `make dashboard` instead of `make $CI_TARGET` |
+| `METRICS_FLOWS` | `ci` | the make targets `make metrics` runs and measures |
+| `METRICS_ARGS` | empty | extra collector flags, e.g. `--no-synth` (skip the yosys pass), `--once-per-sha` |
 
 ## Build memory & the `VL_JOBS` knob
 
