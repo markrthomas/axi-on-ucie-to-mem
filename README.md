@@ -1,5 +1,14 @@
 # axi-on-ucie-to-mem
 
+<!-- hardware-use-disclaimer -->
+> **Disclaimer: not for use in real hardware as is.** This repository is a design-verification
+> and research project. Its RTL, testbenches and models are based on Arm AMBA AXI (AXI4 / AXI4-Lite) and UCIe (UCIe Consortium). It must not be used
+> in a real hardware project (silicon, FPGA or any shipping product) unless that project meets the
+> requirements of those standards: obtaining the specifications under their terms, and any
+> membership, licensing, compliance or conformance testing and certification the standards
+> bodies require. Passing the tests here does not establish compliance with any standard. The
+> material is provided as is, without warranty of any kind.
+
 [![CI](https://github.com/markrthomas/axi-on-ucie-to-mem/actions/workflows/ci.yml/badge.svg)](https://github.com/markrthomas/axi-on-ucie-to-mem/actions/workflows/ci.yml)
 
 **An AXI4-subset front door transported over an AXI-over-UCIe (AoU) link to an
