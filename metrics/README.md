@@ -32,6 +32,9 @@ committed; `_capture/` is scratch, git-ignored).
 - **Regression flags are advisory**: each number vs the previous run on the same branch with that metric
   (direction + dead band in coefficients `regression`; durations use a wider band + an absolute floor; PASS->FAIL
   always flags). Printed, stored in `runs.regressions`, shown on the dashboard; never an exit code.
+  This repo collects on shared Railway builders whose compute time swings >100% run-to-run with no code change, so
+  `time_dead_band_pct` is raised to 500 (flag only a >=5x blow-up); see `docs/NOTES.md` -> "Regression dead bands
+  on a noisy cloud builder" (incl. the `cpu_energy_wh`/`ci_cost_usd` kit gap).
 - The Railway batch (`docker/entrypoint.sh ci`, `METRICS=yes`) runs `make metrics` + `make dashboard` and
   publishes `metrics.db`/`dashboard.html` to `metrics-data` (`runs/<UTC>-<sha>/`), never to `main`.
 

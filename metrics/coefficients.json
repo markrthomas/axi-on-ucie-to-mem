@@ -102,6 +102,22 @@
     "pue_note": "Datacentre power-usage effectiveness already folded into the class numbers above; recorded here for documentation only (do not multiply twice)."
   },
   "regression": {
-    "dead_band_pct": 2.0
+    "_note": [
+      "Advisory flags vs the previous run on the same branch (never gates).  dead_band_pct (2%) is the band for",
+      "quality numbers: coverage, Fmax, warning/error counts, gate-equivalents/cells/flops.",
+      "time_dead_band_pct is the band for compute DURATION / MEMORY (units s, core-s, MiB).  These runs are collected",
+      "on shared Railway cloud builders whose wall / core time swings run-to-run by well over 100% with NO code change",
+      "(observed on main: wall_s 100-404 s, core_s 99-433 core-s across identical-gate runs; the biggest consecutive",
+      "jump was +129%).  At the kit default (25%) that jitter printed ~12 spurious 'regressions' every slower run and",
+      "drowned out real ones, so the band is set to 500% here: only a >=5x blow-up (a hang / runaway build, genuinely",
+      "worth a look) flags, while ordinary cloud jitter does not.  See docs/NOTES.md -> 'Metrics DB'.",
+      "KNOWN GAP (kit, not tunable here): cpu_energy_wh (Wh) and ci_cost_usd (USD) are computed strictly linearly from",
+      "the same noisy core_s, yet the kit's regressions() classifies only s/core-s/MiB as timing, so these two are",
+      "still judged by the 2% band and can flag on pure builder jitter.  The fix belongs in dv-swarm-kit collect.py",
+      "(treat category=='compute' as timing); it cannot be expressed in this file."
+    ],
+    "dead_band_pct": 2.0,
+    "time_dead_band_pct": 500.0,
+    "time_min_delta": 2.0
   }
 }

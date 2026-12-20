@@ -33,6 +33,32 @@ case today, and the DB says so in as many words:
 |--------|------------------------------|
 | per-env `sim_cycles`, and the `throughput_cycles_per_s` derived from it | no DV env prints a cycle count. Adding one changes every env's stdout — and `dv/systemc/sc.log` is a **committed golden log** the SystemC env diffs, so the only way to measure it is to break the thing being measured. |
 
+### Regression dead bands on a noisy cloud builder
+
+Advisory regression flags compare each number with the previous run on the same
+branch (never an exit code). The runs on `main` are collected on **shared Railway
+cloud builders**, whose wall / core time swings run-to-run by well over 100% with
+*no code change* — observed on `main`: `wall_s` 100–404 s, `core_s` 99–433 core-s
+across identical-gate runs; the biggest consecutive jump was +129%. At the kit
+default duration band (25%) that jitter printed ~12 spurious "regressions" on
+every slightly-slower run (`wall_s`/`core_s` for the whole gate and per env,
+`make ci`), burying any real one.
+
+`metrics/coefficients.json` therefore sets `regression.time_dead_band_pct = 500`:
+a compute **duration / memory** metric (units `s`, `core-s`, `MiB`) flags only on
+a ≥5× blow-up — a hang or runaway build genuinely worth a look — while ordinary
+cloud jitter does not. Quality numbers (coverage, Fmax, warning/error counts,
+gate-equivalents/cells/flops) are unaffected: they are non-timing units and stay
+on the tight `dead_band_pct` (2%).
+
+**Known gap (kit-level, not tunable here):** `cpu_energy_wh` (Wh) and `ci_cost_usd`
+(USD) are computed *strictly linearly* from the same noisy `core_s`
+(`core_s/3600 × W × PUE` and `core_s/3600 × $/core-h`), but the kit's
+`regressions()` treats only `s`/`core-s`/`MiB` as "timing", so these two are still
+judged by the 2% band and can flag on pure builder jitter. The correct fix is in
+`dv-swarm-kit` `collect.py` — treat `category == "compute"` as timing — and must be
+made there and re-synced, not forked into this repo's `collect.py`.
+
 ### History and what changed in the switch
 
 The pre-kit store (`metrics/collect.py` v1.0: `run` + four domain tables) is kept as
