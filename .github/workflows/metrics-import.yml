@@ -56,7 +56,11 @@ jobs:
           n=$(grep -oE 'imported [0-9]+ run' import.log | grep -oE '[0-9]+' || echo "?")
           git add metrics/metrics.db metrics/dashboard.html
           git commit -q -m "metrics: import ${n} Railway run(s) from metrics-data (make railway-import)"
-          git push -q origin "HEAD:refs/heads/$BRANCH"
+          # With an open PR, stack on its branch (plain push).  Without one, the branch was rebuilt from
+          # $BASE above, so a leftover branch from a closed/merged PR is stale bot output: replace it
+          # (lease = only the ref this job fetched; never the default branch).
+          if [ -n "$pr" ]; then git push -q origin "HEAD:refs/heads/$BRANCH"
+          else git push -q --force-with-lease="refs/heads/$BRANCH" origin "HEAD:refs/heads/$BRANCH"; fi
           echo "new=true" >> "$GITHUB_OUTPUT"; echo "n=$n" >> "$GITHUB_OUTPUT"; echo "pr=$pr" >> "$GITHUB_OUTPUT"
           echo "imported ${n} Railway run(s) onto \`$BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
       - name: open the import PR
