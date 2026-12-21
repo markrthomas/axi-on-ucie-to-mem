@@ -946,8 +946,16 @@ def sby_depths(path):
     return d
 
 
+def sby_workdir(d):
+    """True for a directory SymbiYosys created for one job (it holds that job's own config.sby copy + logfile.txt)."""
+    return os.path.isfile(os.path.join(d, "logfile.txt")) or os.path.isfile(os.path.join(d, "status"))
+
+
 def formal(r, cfg):
-    files = [f for f in walk(["*.sby"]) if not os.path.basename(f).startswith("_")]
+    # skip "_"-prefixed (tool-adapted) copies and the config.sby SymbiYosys writes into every job's work dir:
+    # counting those turned each run job into an extra NOT_RUN "config" job (tilelink: 16 jobs for 8, 2026-12-21)
+    files = [f for f in walk(["*.sby"])
+             if not os.path.basename(f).startswith("_") and not sby_workdir(os.path.dirname(f))]
     if not files:
         r.add("formal", "sby_jobs", kind="not_attributable", detail="no *.sby in the repo")
         return
