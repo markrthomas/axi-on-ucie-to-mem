@@ -185,6 +185,7 @@ Repo gotchas the agents must keep: a cocotb post-PASS teardown segfault is benig
 `results.xml` is real; an OOM-killed `cc1plus` is re-run alone with `VL_JOBS=1` before it counts; after any `rtl/`
 change regenerate `eda/vcs_uvm/design.sv` (`make -C uvm eda`). The old per-repo swarm scripts are retired - mapping
 in `docs/DOCKER.md`. Random regression present (`RR_STATUS=present`): `make rr*` under `dv/random/`, bootstrapped by Swarm B 2026-11-05.
+Railway's Config as Code (`railway.toml`) stops being read 2027-01-01, so the batch service's settings live in `.railway/railway.ts` (Infrastructure as Code, from the dv-swarm-kit template: `docker/Dockerfile.railway`, `entrypoint.sh ci`, restart NEVER, 8 vCPU/8 GB, variables unmanaged). Apply from a logged-in Railway CLI: `railway config pull` (confirm names) -> `railway config plan` (no destroys) -> `railway config apply`; see dv-swarm-kit `docs/railway-iac.md`.
 
 <!-- swarm-kit:begin (managed by markrthomas/dv-swarm-kit sync.sh — edit the kit, not this block) -->
 ## Agent swarms, run targets and tokens (swarm-kit)
