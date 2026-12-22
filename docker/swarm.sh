@@ -159,7 +159,7 @@ case "$src" in *rr-swarm-task*) kind=rr ;; *plan-swarm-task*) kind=plan ;; --pro
 cur="$(git symbolic-ref -q --short HEAD || true)"
 case "$cur" in
   swarm/*) SWARM_BRANCH="$cur" ;;
-  *) SWARM_BRANCH="swarm/$(date -u +%Y-%m-%d)-${kind}${GITHUB_RUN_ID:+-$GITHUB_RUN_ID}"
+  *) SWARM_BRANCH="swarm/$(date -u +%Y-%m-%d-%H%M)-${kind}${GITHUB_RUN_ID:+-$GITHUB_RUN_ID}"   # time: runs on one day never share a branch
      git switch -q -c "$SWARM_BRANCH" ;;
 esac
 export SWARM_BRANCH
@@ -245,6 +245,11 @@ open_pr() {
   git fetch -q origin "$SWARM_BRANCH" 2>/dev/null || { echo "swarm.sh: $SWARM_BRANCH was never pushed - no PR (nothing to review)"; return 0; }
   n="$(git rev-list --count "origin/$base..FETCH_HEAD" 2>/dev/null || echo 0)"
   [ "$n" -gt 0 ] || { echo "swarm.sh: $SWARM_BRANCH has no commits beyond $base - no PR"; return 0; }
+  # Workers commit their status-board files (tools/swarm/board.py) to the branch; a clean run that changed nothing
+  # else is not worth a PR (the run report still goes out).  Board dir = $RR_DIR/board (board.py's default dv/random).
+  local board="${RR_DIR:-dv/random}/board/" other
+  other="$(git diff --name-only "origin/$base...FETCH_HEAD" 2>/dev/null | grep -v "^${board}" || true)"
+  [ -n "$other" ] || { echo "swarm.sh: $SWARM_BRANCH only updated status-board files ($board) - no PR (see the run report)"; return 0; }
   url="$(gh pr list ${GH_REPO:+--repo "$GH_REPO"} --head "$SWARM_BRANCH" --state open --json url -q '.[0].url' 2>/dev/null || true)"
   if [ -n "$url" ]; then echo "swarm.sh: PR already open: $url"; PR_URLS="$PR_URLS $url"; return 0; fi
   bf="$(mktemp)"
