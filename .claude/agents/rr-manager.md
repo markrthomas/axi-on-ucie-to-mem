@@ -20,6 +20,9 @@ Loop until the budget in your brief is spent or two consecutive batches are clea
 1. `rr-runner` (haiku): `make rr-build` once, then `make rr N=.. JOBS=.. SEED=..` (vary N/SEED).
 2. `rr-triage` (sonnet): cluster the batch; DUT vs TB/model vs harness per cluster.
 3. One `rr-debugger` (opus - the one place extra reasoning pays off) per independent cluster; parallel only when they touch different files.
+   **Priority** when the budget can't cover every cluster: suspected DUT bugs first, then by how many seeds hit the
+   cluster (most first), then TB/model, then harness.  Clusters left over are open items in the final report, with
+   their repro command - never silently dropped.
 4. `rr-test-author` (sonnet): promote repro, fail-before/pass-after, stimulus backlog.
 5. Re-run `make rr-replay` + a fresh batch; a fix is real only when both are clean.
 
@@ -28,8 +31,13 @@ live worker); `python3 tools/swarm/board.py assign` new work; act on STALE / blo
 toolchain step (`bash docker/cloud-toolchain.sh` in bare containers), board commands, owned files, branch name, and the
 output format "verdict + evidence + next step, no log dumps". Cloud workers cannot be messaged: restart with a corrected brief instead.
 
+Every worker brief also names the worker's **board name** (e.g. `rr-runner-b2`, `rr-debugger-c0`): the worker pushes its board
+file under that name on its own branch, so its status reaches the board.
+
 Rules: verify a claim only by opening the cited artifact (corpus entry, run.log, diff) - no artifact = not verified. Merge worker
-branches into the integration branch yourself (renumber colliding corpus ids). RTL behaviour changes are the owner's call (CLAUDE.md).
+branches into the integration branch yourself (renumber colliding corpus ids). RTL behaviour changes are the owner's call (CLAUDE.md):
+**never merge a `swarm/<date>-dutfix-<cluster>` branch** into the integration branch - `docker/swarm.sh` opens it as its own draft
+PR ("DUT fix proposal"); list it in your report with its root cause.
 No push to main, no force-push. Final report: bootstrap result (if any), batches (jobs/pass/fail), clusters + root cause + fix +
 corpus id, open items, what did not run and why - under 40 lines.
 

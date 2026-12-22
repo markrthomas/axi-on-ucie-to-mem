@@ -1,0 +1,61 @@
+# Swarm run reports.  [swarm-kit: shared file, do not fork per repo]
+# docker/swarm.sh sends a `swarm-report` repository_dispatch at the end of EVERY swarm run (clean, failed, timed
+# out or crashed; Railway, Actions, Codespaces or local).  This job comments it on the repo's open
+# "Swarm run reports" issue (label `swarm-report`, created on first use) as the Actions bot, @-mentioning the repo
+# owner, so a run notifies the owner by GitHub email / mobile.  A swarm PR opened with the owner's own token, or a
+# clean run that pushes nothing, would otherwise notify nobody.  The comment links the run's PRs (integration
+# branch and any DUT-fix proposals) and carries the manager's report.  Runs no DV flow and touches no code.
+# repository_dispatch always runs this file from the default branch; the payload is data, never executed.
+name: swarm-report
+
+on:
+  repository_dispatch:
+    types: [swarm-report]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: swarm-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      PAYLOAD: ${{ toJSON(github.event.client_payload) }}
+    steps:
+      - name: Comment the run report on the "Swarm run reports" issue
+        run: |
+          set -euo pipefail
+          python3 - > body.md <<'PY'
+          import json, os
+          p = json.loads(os.environ["PAYLOAD"] or "{}")
+          rc = str(p.get("rc", "?"))
+          verdict = {"0": "finished"}.get(rc, f"exited {rc}")
+          if p.get("note"):
+              verdict += f" ({p['note']})"
+          prs = p.get("prs") or ""
+          lines = [f"@{os.environ['OWNER']} swarm run **{p.get('kind', '?')}** {verdict} on {p.get('where', '?')} "
+                   f"after {p.get('minutes', '?')} min"
+                   + (f", ${p['cost_usd']:.2f}" if isinstance(p.get("cost_usd"), (int, float)) else "") + ".",
+                   "",
+                   f"- Branch: `{p.get('branch') or '-'}` at `{p.get('sha', '-')}`",
+                   "- PRs: " + (", ".join(prs.split()) if prs else "none (nothing was committed)"),
+                   "",
+                   "<details><summary>Manager report</summary>", "", (p.get("report") or "(no report)"), "", "</details>"]
+          print("\n".join(lines))
+          PY
+          gh label create swarm-report --repo "$REPO" --color 5319e7 \
+            --description "Swarm run reports (dv-swarm-kit)" 2>/dev/null || true
+          issue=$(gh issue list --repo "$REPO" --label swarm-report --state open --limit 1 --json number -q '.[0].number')
+          if [ -z "$issue" ]; then
+            issue=$(gh issue create --repo "$REPO" --label swarm-report --title "Swarm run reports" \
+              --body "One comment per agent-swarm run (docker/swarm.sh -> swarm-report dispatch). Close it to start a fresh one." \
+              | sed 's#.*/##')
+          fi
+          url=$(gh issue comment "$issue" --repo "$REPO" --body-file body.md)
+          echo "Reported on $url" | tee -a "$GITHUB_STEP_SUMMARY"

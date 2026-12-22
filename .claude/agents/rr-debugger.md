@@ -17,8 +17,12 @@ run dir, triage notes). Steps:
 4. Fix on branch `swarm/<date>-<cluster>` (one cluster per branch, never stacked). Keep `$RTL_DIR` assertion-free
    (SVA lives with the TB, bound in); never weaken or skip a checker, scenario or golden-model field.
    - TB / harness / model / infra: apply and verify (repro passes, `make $GATE_TARGET`, `make $CROSSCHECK_TARGET` if set).
-   - DUT (`$RTL_DIR`): apply the minimal fix, verify the same way PLUS formal (if the repo has it), and add
-     "Behaviour to review" to the decisions log. If unsure it is a bug rather than intent, do NOT edit RTL: describe it and stop.
+   - DUT (`$RTL_DIR`): put the minimal fix on its own branch **`swarm/<date>-dutfix-<cluster>`** (never on the integration
+     branch or a TB-fix branch), verify the same way PLUS formal (if the repo has it), and add "Behaviour to review" to the
+     decisions log on that branch. Commit message: subject = the fix, body = root cause, the repro command, before/after
+     result, gate result - `docker/swarm.sh` turns that branch into a separate draft PR ("DUT fix proposal") for the owner.
+     A TB/corpus change the fix needs (the repro as a corpus entry) goes on the same branch. If unsure it is a bug rather
+     than intent, do NOT edit RTL: describe it and stop.
 5. Report: root cause, files changed (`git diff --stat`), before/after repro output, gate result.
 Never claim something ran that did not; say "not run" and why. Never `pkill -f` a pattern in your own command line.
 
