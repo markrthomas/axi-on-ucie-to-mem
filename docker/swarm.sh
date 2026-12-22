@@ -18,9 +18,19 @@
 # ANTHROPIC_AUTH_TOKEN, e.g. an Anthropic-compatible endpoint) - never put it in the
 # repo or the image: set it as a Railway service variable / GitHub secret; and optionally GITHUB_TOKEN so it can push a
 # branch / open a draft PR.  A human merges.
-# Writes docker/last-run-metrics.json (tokens per model, from the CLI's JSON
-# output) for metrics/collect.py.  Per-agent token split is not available from
+# Writes docker/last-run-metrics.json (tokens per model, from the CLI's result
+# event) for metrics/collect.py.  Per-agent token split is not available from
 # the CLI output, so the agent column is recorded as "all".
+# Run-time behaviour (v0.9.0):
+#   SWARM_TIMEOUT (default 4h; `timeout` syntax, 0 = none) stops a stuck session; the run still reports.
+#   Progress: the CLI streams events (stream-json); docker/swarm_progress.py prints one line per tool call /
+#     sub-agent dispatch, keeps the raw stream in docker/last-run-stream.jsonl.
+#   Report: on EVERY exit (clean, failed, timed out, crashed) a `swarm-report` repository_dispatch carries the
+#     result, PR links and the manager's report; .github/workflows/swarm-report.yml comments it on the repo's
+#     "Swarm run reports" issue as the Actions bot with an @-mention of the owner (a PR opened with the owner's
+#     own token notifies nobody).  Needs GITHUB_TOKEN (Contents write) + GH_REPO; SWARM_NOTIFY=0 turns it off.
+#   DUT-fix proposals: branches swarm/*-dutfix-* pushed during the run get their own draft PRs (never merged into
+#     the run's branch - an RTL behaviour change is the owner's call).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # repo profile (PROJECT, DV_ENVS, ...): exported so the agents' Bash sees the same values; env vars win
@@ -56,7 +66,7 @@ if [ "$agent" != none ]; then
   [ -f ".claude/agents/$agent.md" ] || { echo "swarm.sh: agent $agent not found in .claude/agents" >&2; exit 2; }
 fi
 
-cmd=(claude -p "$prompt" --output-format json --permission-mode "${SWARM_PERMISSION_MODE:-acceptEdits}"
+cmd=(claude -p "$prompt" --output-format stream-json --verbose --permission-mode "${SWARM_PERMISSION_MODE:-acceptEdits}"
      --allowedTools "Read Edit Write Glob Grep Agent")
 [ "$agent" != none ] && cmd+=(--agent "$agent")
 [ -n "$model" ] && cmd+=(--model "$model")
@@ -79,6 +89,47 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then   # lets the swarm push a branch / open a dr
 fi
 
 home="$PWD"   # where the caller expects docker/last-run-metrics.json (the swarm workflow uploads it from here)
+t_start=$(date +%s)
+rm -f "$home/docker/last-run-metrics.json"   # a stale one from an earlier run must not be reported as this run's
+PR_URLS=""
+kind="${kind:-}"; SWARM_BRANCH="${SWARM_BRANCH:-}"
+
+# Report every run to the repo (see the header).  Runs from the EXIT trap, so a crash or a timeout reports too;
+# never changes the exit code and never blocks the run.
+notify_run() {
+  local rc="$1"
+  [ -z "${_notified:-}" ] || return 0; _notified=1
+  [ "${SWARM_NOTIFY:-1}" != 0 ] || return 0
+  local repo="${GH_REPO:-${GITHUB_REPOSITORY:-}}"
+  [ -n "${GITHUB_TOKEN:-}" ] && [ -n "$repo" ] || { echo "swarm.sh: no GITHUB_TOKEN/GH_REPO - run report not sent"; return 0; }
+  local where=local
+  [ -n "${RAILWAY_ENVIRONMENT_NAME:-${RAILWAY_PROJECT_ID:-}}" ] && where=railway
+  [ -n "${GITHUB_ACTIONS:-}" ] && where="actions${GITHUB_RUN_ID:+ run $GITHUB_RUN_ID}"
+  [ -n "${CODESPACES:-}" ] && where=codespaces
+  local metrics="$home/docker/last-run-metrics.json" payload
+  payload=$(python3 - "$metrics" "$rc" "${kind:-unknown}" "${SWARM_BRANCH:-}" "$where" "$PR_URLS" \
+                      "$(( $(date +%s) - t_start ))" "$(git rev-parse --short HEAD 2>/dev/null || echo -)" <<'PY'
+import json, sys
+path, rc, kind, branch, where, prs, secs, sha = sys.argv[1:9]
+try:
+    m = json.load(open(path))
+except (OSError, ValueError):
+    m = {}
+note = {"124": "stopped by SWARM_TIMEOUT"}.get(rc, "")
+print(json.dumps({"event_type": "swarm-report", "client_payload": {
+    "kind": kind, "branch": branch, "rc": rc, "note": note, "where": where, "sha": sha,
+    "prs": " ".join(prs.split()), "minutes": round(int(secs) / 60, 1),
+    "cost_usd": m.get("total_cost_usd"), "report": (m.get("result") or "(no manager report)")[-4000:]}}))
+PY
+) || return 0
+  local code
+  code=$(printf '%s' "$payload" | curl -sS -o /dev/null -w '%{http_code}' -X POST \
+           -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+           "https://api.github.com/repos/$repo/dispatches" --data-binary @- 2>/dev/null || echo 000)
+  if [ "$code" = 204 ]; then echo "swarm.sh: run report sent (swarm-report dispatch -> 'Swarm run reports' issue)"
+  else echo "swarm.sh: run report NOT sent (HTTP $code; needs a GITHUB_TOKEN with Contents write)" >&2; fi
+}
+trap 'notify_run $?' EXIT
 
 # A checkout mounted into a container is owned by another uid (the CI runner), and git then refuses it as "dubious
 # ownership" - which would look exactly like "no .git" below.  Trust this one directory and carry on.
@@ -137,7 +188,18 @@ echo "swarm.sh: workspace trusted for this headless run: $PWD (the .claude/setti
 out=$(mktemp)
 rc=0
 start_sha=$(git rev-parse HEAD 2>/dev/null || true)
-"${cmd[@]}" > "$out" || rc=$?
+dutfix_before="$(git ls-remote --heads origin 'refs/heads/swarm/*-dutfix-*' 2>/dev/null | awk '{print $2}' || true)"
+tmo="${SWARM_TIMEOUT:-4h}"
+echo "swarm.sh: starting the session (time limit ${tmo/#0/none}; progress below, raw stream -> docker/last-run-stream.jsonl)"
+set +e
+if [ "$tmo" = 0 ]; then
+  "${cmd[@]}" < /dev/null | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl
+else
+  timeout --kill-after=120 "$tmo" "${cmd[@]}" < /dev/null | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl
+fi
+rc=${PIPESTATUS[0]}
+set -e
+[ "$rc" = 124 ] && echo "swarm.sh: the session hit SWARM_TIMEOUT=$tmo and was stopped" >&2
 end_sha=$(git rev-parse HEAD 2>/dev/null || true)
 python3 - "$out" "$rc" "$start_sha" "$end_sha" "$SWARM_BRANCH" > docker/last-run-metrics.json <<'PY'
 import json, sys
@@ -161,7 +223,7 @@ json.dump({"rc": rc, "agents": rows, "models": models, "total_cost_usd": d.get("
            "start_sha": start_sha, "end_sha": end_sha, "branch": branch,
            "result": (d.get("result") or "")[-4000:]}, sys.stdout, indent=2)
 PY
-[ "$PWD" != "$home" ] && mkdir -p "$home/docker" && cp -f docker/last-run-metrics.json "$home/docker/"
+[ "$PWD" != "$home" ] && mkdir -p "$home/docker" && cp -f docker/last-run-metrics.json docker/last-run-stream.jsonl "$home/docker/"
 echo "swarm.sh: claude exited $rc; usage -> $home/docker/last-run-metrics.json"
 
 # Open the run's draft PR here, not in the agents: `gh` is not in the headless allow list, so a manager told to
@@ -184,7 +246,7 @@ open_pr() {
   n="$(git rev-list --count "origin/$base..FETCH_HEAD" 2>/dev/null || echo 0)"
   [ "$n" -gt 0 ] || { echo "swarm.sh: $SWARM_BRANCH has no commits beyond $base - no PR"; return 0; }
   url="$(gh pr list ${GH_REPO:+--repo "$GH_REPO"} --head "$SWARM_BRANCH" --state open --json url -q '.[0].url' 2>/dev/null || true)"
-  if [ -n "$url" ]; then echo "swarm.sh: PR already open: $url"; return 0; fi
+  if [ -n "$url" ]; then echo "swarm.sh: PR already open: $url"; PR_URLS="$PR_URLS $url"; return 0; fi
   bf="$(mktemp)"
   {
     echo "Swarm run (\`$kind\`, claude exit $rc) on \`$SWARM_BRANCH\`: $n commit(s) beyond \`$base\`. Draft - review before merging."
@@ -195,7 +257,7 @@ open_pr() {
   } > "$bf"
   if url="$(gh pr create ${GH_REPO:+--repo "$GH_REPO"} --draft --base "$base" --head "$SWARM_BRANCH" \
               --title "swarm ($kind): $SWARM_BRANCH" --body-file "$bf" 2>"$bf.err")"; then
-    echo "swarm.sh: opened draft PR $url"
+    echo "swarm.sh: opened draft PR $url"; PR_URLS="$PR_URLS $url"
   else
     echo "swarm.sh: could not open the PR: $(cat "$bf.err")" >&2
     echo "swarm.sh:   open it by hand: https://github.com/${GH_REPO:-<owner/repo>}/compare/$base...$SWARM_BRANCH" >&2
@@ -203,6 +265,34 @@ open_pr() {
   rm -f "$bf" "$bf.err"
 }
 open_pr || true
+
+# DUT-fix proposals (rr-debugger pushes a proposed RTL fix to swarm/<date>-dutfix-<cluster>, never into the run's
+# branch): one draft PR each, labelled as a proposal.  Only branches that appeared during this run.
+open_dutfix_prs() {
+  [ "${SWARM_OPEN_PR:-1}" != 0 ] && [ -n "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null || return 0
+  local base b url bf
+  base="$(gh repo view ${GH_REPO:+"$GH_REPO"} --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null || echo main)"
+  for b in $(git ls-remote --heads origin 'refs/heads/swarm/*-dutfix-*' 2>/dev/null | awk '{print $2}'); do
+    printf '%s\n' "$dutfix_before" | grep -qxF "$b" && continue
+    b="${b#refs/heads/}"
+    url="$(gh pr list ${GH_REPO:+--repo "$GH_REPO"} --head "$b" --state open --json url -q '.[0].url' 2>/dev/null || true)"
+    if [ -z "$url" ]; then
+      bf="$(mktemp)"
+      git fetch -q origin "$b" 2>/dev/null || continue
+      {
+        echo "**Proposed DUT fix - the owner's call. Not merged into the run's branch; review it like any RTL change.**"
+        echo; echo "From swarm run \`$SWARM_BRANCH\` (\`$kind\`). The branch's commits:"; echo
+        git log --format='### %s%n%n%b' "origin/$base..FETCH_HEAD" 2>/dev/null | head -c 6000
+        echo; echo "---"; echo "🤖 Generated with [Claude Code](https://claude.com/claude-code) (dv-swarm-kit \`docker/swarm.sh\`)"
+      } > "$bf"
+      url="$(gh pr create ${GH_REPO:+--repo "$GH_REPO"} --draft --base "$base" --head "$b" \
+               --title "swarm (DUT fix proposal): $b" --body-file "$bf" 2>/dev/null || true)"
+      rm -f "$bf"
+    fi
+    [ -n "$url" ] && { echo "swarm.sh: DUT-fix proposal PR: $url"; PR_URLS="$PR_URLS $url"; }
+  done
+}
+open_dutfix_prs || true
 # the manager's final report, in the job log too (the artifact holds the same text plus token usage)
 echo "===== swarm report (last 4000 chars) ====="
 python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("result") or "(no result - see the claude output above)")' docker/last-run-metrics.json || true

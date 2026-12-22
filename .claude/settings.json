@@ -9,6 +9,8 @@
       "Bash(python3 dv/*)",
       "Bash(python3 verification/*)",
       "Bash(python3 scripts/*)",
+      "Bash(python3 test/*)",
+      "Bash(python3 tests/*)",
       "Bash(bash docker/cloud-toolchain.sh)",
       "Bash(docker/swarm.sh --dry-run:*)",
       "Bash(grep:*)",
