@@ -13,6 +13,23 @@
 ARG TOOLS_IMAGE=ghcr.io/markrthomas/axi-on-ucie-to-mem/dv-tools:tools-main
 FROM ${TOOLS_IMAGE}
 
+# Swarm services only (the repo's *-swarm-b service in dv-swarm-kit's .railway/railway.ts): set the Railway service variable WITH_CLAUDE=1 and Railway passes it
+# here as a build arg, adding Node + Claude Code + gh (same pins as the Dockerfile's WITH_CLAUDE block).  The batch
+# service leaves it unset, so its image is unchanged.
+ARG WITH_CLAUDE=0
+ARG CLAUDE_CODE_VERSION=2.1.322
+ARG NODE_MAJOR=22
+RUN if [ "$WITH_CLAUDE" = "1" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg gh \
+      && install -d -m 0755 /etc/apt/keyrings \
+      && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+      && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" \
+           > /etc/apt/sources.list.d/nodesource.list \
+      && apt-get update && apt-get install -y --no-install-recommends nodejs \
+      && npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
+      && claude --version && gh --version | head -1 && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 WORKDIR /work
 COPY . /work
 # Same run-time settings as the `full` stage (see the Dockerfile for why).
