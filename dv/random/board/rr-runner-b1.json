@@ -13,13 +13,25 @@
    "state": "running",
    "step": 1,
    "msg": "rr-build OK (verilator 5.048, VL_JOBS=2)"
+  },
+  {
+   "t": "2026-12-29T17:00:14+00:00",
+   "state": "running",
+   "step": 1,
+   "msg": "result jobs=30 fails=0 clusters=0"
   }
  ],
  "task": "rr build + N=30 JOBS=4 SEED=1000 regression",
  "steps": 3,
  "step": 1,
- "updated": "2026-12-29T17:00:09+00:00",
+ "updated": "2026-12-29T17:00:14+00:00",
  "branch": "swarm/2026-12-29-1659-rr",
- "sha": "ddf1e4f",
- "blocker": ""
+ "sha": "a21c461",
+ "blocker": "",
+ "results": {
+  "jobs": 30,
+  "fails": 0,
+  "clusters": 0,
+  "note": "make rr N=30 JOBS=4 SEED=1000, run dv/random/runs/20261229T170009Z"
+ }
 }
