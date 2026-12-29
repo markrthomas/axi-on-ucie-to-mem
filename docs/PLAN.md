@@ -598,3 +598,5 @@ rr-replay`), opt-in and outside `check/regress/ci`, no RTL change. Reuses the
 `dv/sv` scoreboard checks + bound SVA; randomizes burst type/length, addresses,
 data, gaps and RREADY back-pressure over 6 configs. Mutation-tested (read-data bit
 flip -> 20/20 `data-mismatch`). Stimulus backlog B1..B7 is in `dv/random/README.md`.
+
+Backlog B1 (random WSTRB with byte-strobe reference model) and B2 (outstanding reads with RREADY held low) DONE 2026-12-29: opt-in `+strb/+outst/+hold`, configs `strb`, `outst`, `outst_strb`; first six configs bit-identical; no RTL change; mutation-tested (see `dv/random/README.md`).
