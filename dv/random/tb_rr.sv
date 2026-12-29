@@ -9,6 +9,12 @@
 //
 // Plusargs: +seed=N  +xfers=N  +maxlen=N(0..15)  +gap=N  +bp=PCT  +win=WORDS
 //           +burst=MASK (bit0 INCR, bit1 WRAP, bit2 FIXED)
+//   opt-in (default 0 => PRNG stream / stimulus bit-identical to before):
+//           +strb=PCT   B1: PCT% of W beats get a random byte strobe (0..F,
+//                       incl. 0); reference memory is updated per byte lane
+//           +outst=K    B2: reads may issue 2..K back-to-back ARs before any R
+//                       is accepted (K<=8); checked in order against ref_mem
+//           +hold=N     B2: RREADY held low for 0..N cycles before draining
 // Own xorshift32 PRNG seeded once from +seed => identical on every simulator.
 // Banners: "[RR-TB] PASS ..." / "[RR-TB] ERR <kind>: ..." / "[RR-TB] FAIL ...".
 // -----------------------------------------------------------------------------
@@ -53,6 +59,7 @@ module tb_rr
   int errors, reads, writes;
   int unsigned prng;
   int cfg_xfers, cfg_maxlen, cfg_gap, cfg_bp, cfg_win, cfg_burst;
+  int cfg_strb, cfg_outst, cfg_hold;
 
   function automatic int unsigned rnd32();
     prng ^= prng << 13; prng ^= prng >> 17; prng ^= prng << 5;
@@ -88,6 +95,7 @@ module tb_rr
                         input logic [7:0] len, input logic [1:0] bt);
     logic [AW-1:0] a;
     logic [DW-1:0] d;
+    logic [SW-1:0] st;
     int k;
     begin
       @(negedge ACLK);
@@ -100,10 +108,13 @@ module tb_rr
         if (cfg_gap > 0 && rnd(4) == 0) idle(rnd(cfg_gap + 1));   // W-channel gap
         @(negedge ACLK);
         d = rnd32();
-        WDATA = d; WSTRB = {SW{1'b1}};
+        st = {SW{1'b1}};
+        if (cfg_strb > 0 && rnd(100) < cfg_strb) st = SW'(rnd(1 << SW));
+        WDATA = d; WSTRB = st;
         WLAST = (k == int'(len)); WVALID = 1'b1;
         @(posedge ACLK); while (!WREADY) @(posedge ACLK);
-        ref_mem[a[MEM_ADDR_W-1:2]] = d;
+        for (int b = 0; b < SW; b++)       // byte-strobe reference model
+          if (st[b]) ref_mem[a[MEM_ADDR_W-1:2]][b*8 +: 8] = d[b*8 +: 8];
         a = nxt_addr(a, addr, bt, len);
         @(negedge ACLK); WVALID = 1'b0; WLAST = 1'b0;
       end
@@ -125,6 +136,17 @@ module tb_rr
       ARPROT = 3'b000; ARVALID = 1'b1;
       @(posedge ACLK); while (!ARREADY) @(posedge ACLK);
       @(negedge ACLK); ARVALID = 1'b0;
+      rbeats(id, addr, len, bt);
+    end
+  endtask
+
+  // R-channel drain + check for one burst (shared by rburst / rmulti)
+  task automatic rbeats(input logic [IW-1:0] id, input logic [AW-1:0] addr,
+                        input logic [7:0] len, input logic [1:0] bt);
+    logic [AW-1:0] a;
+    int k;
+    bit got;
+    begin
       a = addr;
       for (k = 0; k <= len; k++) begin
         got = 1'b0;
@@ -148,6 +170,38 @@ module tb_rr
         a = nxt_addr(a, addr, bt, len);
         @(negedge ACLK);
       end
+      RREADY = 1'b1;
+    end
+  endtask
+
+  // B2: several ARs outstanding while RREADY is held low, then drain in order
+  task automatic rmulti();
+    logic [IW-1:0] mid [8]; logic [AW-1:0] maddr [8];
+    logic [7:0] mlen [8];   logic [1:0] mbt [8];
+    int cnt, j, hold;
+    begin
+      cnt = 2 + rnd(cfg_outst - 1);
+      for (j = 0; j < cnt; j++) begin
+        mid[j] = 4'(rnd(16));
+        pick(maddr[j], mlen[j], mbt[j]);
+      end
+      hold = rnd(cfg_hold + 1);
+      RREADY = 1'b0;
+      fork
+        begin
+          for (int q = 0; q < cnt; q++) begin
+            @(negedge ACLK);
+            ARID = mid[q]; ARADDR = maddr[q]; ARLEN = mlen[q]; ARSIZE = SZ4;
+            ARBURST = mbt[q]; ARPROT = 3'b000; ARVALID = 1'b1;
+            @(posedge ACLK); while (!ARREADY) @(posedge ACLK);
+          end
+          @(negedge ACLK); ARVALID = 1'b0;
+        end
+        begin
+          idle(hold);
+          for (int q = 0; q < cnt; q++) rbeats(mid[q], maddr[q], mlen[q], mbt[q]);
+        end
+      join
       RREADY = 1'b1;
     end
   endtask
@@ -190,6 +244,10 @@ module tb_rr
     if (!$value$plusargs("bp=%d", cfg_bp))         cfg_bp = 25;
     if (!$value$plusargs("win=%d", cfg_win))       cfg_win = WORDS - 16;
     if (!$value$plusargs("burst=%d", cfg_burst))   cfg_burst = 7;
+    if (!$value$plusargs("strb=%d", cfg_strb))     cfg_strb = 0;
+    if (!$value$plusargs("outst=%d", cfg_outst))   cfg_outst = 0;
+    if (!$value$plusargs("hold=%d", cfg_hold))     cfg_hold = 0;
+    if (cfg_outst > 8) cfg_outst = 8;
     if (cfg_maxlen > 15) cfg_maxlen = 15;
     if (cfg_win > WORDS - 16) cfg_win = WORDS - 16;
     if (cfg_burst == 0) cfg_burst = 1;
@@ -212,6 +270,7 @@ module tb_rr
     for (n = 0; n < cfg_xfers; n++) begin
       pick(pa, pl, pb);
       if (rnd(2) == 0) wburst(4'(rnd(16)), pa, pl, pb);
+      else if (cfg_outst > 1) rmulti();
       else             rburst(4'(rnd(16)), pa, pl, pb);
       idle(rnd(cfg_gap + 1));
     end

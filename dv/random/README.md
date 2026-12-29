@@ -47,10 +47,18 @@ build is OOM-killed, re-run `make rr-build VL_JOBS=1`. Raise it on a big dev box
 Mutation `rdata_q <= m_rdata ^ 1` in `rtl/aou_axi_target_bridge.sv`: `make rr N=20` ->
 `fail=20`, one cluster `data-mismatch`. Restored: `fail=0`.
 
+B1/B2 knobs are opt-in (`+strb`, `+outst`, `+hold` default 0): the first six configs
+are bit-identical to before (default s7 = 102 writes / 783 beats / t=79030; hot s9 =
+164 / 611 / t=71560, before and after). New configs are appended (`strb`, `outst`,
+`outst_strb`), so config = `i mod 9`. Teeth: `axi_lite_mem` `if (wstrb_q[b])` -> `if (1'b1)`
+gives `data-mismatch` (strb configs only); dropping `!q_full` from `s_arready` in
+`aou_axi_initiator_bridge.sv` gives `rid-mismatch` / `rlast-mismatch` (outst configs only,
+8/36 jobs). Both restored; clean 0 fails.
+
 ## Stimulus backlog
 
-- B1 random WSTRB (needs a byte-strobe reference model; `axi_lite_mem` strobe support to confirm)
-- B2 multiple outstanding reads with RREADY held low (queue-full, credit-ceiling pressure)
+- B1 DONE random WSTRB: `+strb=PCT`; `axi_lite_mem` does byte-strobed writes and the bridges carry WSTRB end to end, so the TB reference memory updates per byte lane (strobe 0..F incl. 0). Configs `strb`, `outst_strb`.
+- B2 DONE multiple outstanding reads with RREADY held low: `+outst=K` (2..K back-to-back ARs, random IDs, in-order check), `+hold=N` (RREADY low 0..N cycles). Configs `outst`, `outst_strb`.
 - B3 random BREADY back-pressure and early/late W relative to AW
 - B4 over-long bursts (SLVERR contract, SCAN_ISSUES #1) mixed in
 - B5 ERROR-recovery / reset mid-traffic (reference memory reset semantics)

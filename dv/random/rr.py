@@ -32,6 +32,10 @@ CONFIGS = {
     "hot":      "+xfers=300 +maxlen=7 +gap=1 +bp=30 +win=64 +burst=7",
     "single":   "+xfers=400 +maxlen=0 +gap=2 +bp=20 +win=256 +burst=1",
     "wrap_fix": "+xfers=200 +maxlen=15 +gap=2 +bp=40 +win=512 +burst=6",
+    # opt-in stimulus (backlog B1/B2); configs above are unchanged
+    "strb":     "+xfers=300 +maxlen=15 +gap=2 +bp=25 +win=128 +burst=7 +strb=70",
+    "outst":    "+xfers=150 +maxlen=7 +gap=1 +bp=30 +win=256 +burst=7 +outst=8 +hold=40",
+    "outst_strb": "+xfers=200 +maxlen=3 +gap=0 +bp=50 +win=64 +burst=7 +outst=6 +hold=80 +strb=50",
 }
 ORDER = list(CONFIGS)
 
