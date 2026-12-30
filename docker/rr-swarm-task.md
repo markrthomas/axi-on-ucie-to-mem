@@ -11,7 +11,7 @@ Goal of this run: **find, fix and pin failures with random regressions.**
 3. `rr-test-author`: promote + pin each fixed cluster; then implement the first two backlog items in `$RR_DIR/README.md`.
 4. Larger batch (N=100, new SEED) and `make rr-replay`; repeat until two clean batches or the budget
    (default 4 batches) is spent.
-5. If `METRICS=yes`, record the run: `make metrics` once at the end.
+5. Metrics: do **not** run `make metrics` - `docker/swarm.sh` records the run (tokens, cost, the newest rr run) after you finish.
 
 Hard rules: never weaken a check; DUT behaviour changes only on a branch with a "Behaviour to review" note, never merged by
 the swarm; no push to main; no force-push.

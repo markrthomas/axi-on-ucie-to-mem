@@ -984,8 +984,12 @@ def formal(r, cfg):
                       detail="no status file (formal not run)")
     r.add("formal", "jobs_total", float(n), "jobs", "measured", None, f"{len(files)} .sby file(s)", "per [tasks] entry")
     r.add("formal", "jobs_run", float(ran), "jobs", "measured", None, "status files present")
-    r.add("formal", "jobs_pass", float(ok), "jobs", "measured", "PASS" if ran and ok == ran else (None if not ran else "FAIL"),
-          "status files present", f"{ok}/{ran} run job(s) PASS")
+    if ran:
+        r.add("formal", "jobs_pass", float(ok), "jobs", "measured", "PASS" if ok == ran else "FAIL",
+              "status files present", f"{ok}/{ran} run job(s) PASS")
+    else:   # nothing ran: not a measured 0 (that read as a 100% drop vs the last batch: a false regression flag)
+        r.add("formal", "jobs_pass", kind="not_attributable", status="NOT_RUN", source="status files present",
+              detail="no formal job status file (formal not run)")
 
 
 # --------------------------------------------------------------------------------------------------- ai / swarm
