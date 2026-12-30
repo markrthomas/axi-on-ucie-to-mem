@@ -67,3 +67,6 @@ metrics/_capture/
 /metrics/_capture/
 /.railway-import/
 /metrics/__pycache__/
+/docker/last-run-stream.jsonl
+/docker/last-run-stderr.log
+/docker/last-run-progress.log
