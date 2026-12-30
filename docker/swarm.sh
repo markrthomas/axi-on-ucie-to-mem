@@ -192,6 +192,7 @@ echo "swarm.sh: workspace trusted for this headless run: $PWD (the .claude/setti
 out=$(mktemp)
 rc=0
 start_sha=$(git rev-parse HEAD 2>/dev/null || true)
+start_epoch=$(date +%s)
 dutfix_before="$(git ls-remote --heads origin 'refs/heads/swarm/*-dutfix-*' 2>/dev/null | awk '{print $2}' || true)"
 swarm_before="$(git ls-remote --heads origin 'refs/heads/swarm/*' 2>/dev/null | awk '{print $2}' || true)"
 tmo="${SWARM_TIMEOUT:-4h}"
@@ -339,6 +340,38 @@ open_unmerged_worker_prs() {
   done
 }
 open_unmerged_worker_prs || true
+
+# Record the run in the DV metrics (METRICS=yes).  Done here, not by the manager: the rr task's "make metrics at
+# the end" step was skipped (tilelink, 2026-12-30), and only now does docker/last-run-metrics.json (tokens, cost,
+# changed lines) exist.  Light by design - nothing is re-run or re-timed for a number: collect.py without --run
+# records the AI rows + repo artifacts (--no-synth: the batch service measures design metrics), then the newest
+# random-regression run of this session is added (make rr-metrics), then the dashboard.  Published to metrics-data
+# on Railway (GITHUB_TOKEN set) or with PUBLISH_METRICS=1.  SWARM_METRICS=0 turns it off.  Never changes the exit code.
+record_metrics() {
+  [ "${METRICS:-no}" = yes ] && [ "${SWARM_METRICS:-1}" != 0 ] || return 0
+  # Swarm A (verify) runs the full `make metrics` itself as part of its task; only the rr swarm is recorded here.
+  [ "${kind:-}" = rr ] || return 0
+  [ -f metrics/collect.py ] || { echo "swarm.sh: METRICS=yes but metrics/collect.py is missing - not recorded"; return 0; }
+  local rrd newest pub
+  echo "swarm.sh: recording the run in metrics/metrics.db"
+  timeout 20m python3 metrics/collect.py --trigger swarm --no-synth --quiet \
+      --note "swarm ${kind:-run} ${SWARM_BRANCH} (claude exit $rc)" || echo "swarm.sh: metrics collection reported a FAIL row or an error (see above)"
+  rrd="${RR_DIR:-dv/random}/runs"
+  newest="$(find "$rrd" -mindepth 1 -maxdepth 1 -type d -newermt "@$start_epoch" 2>/dev/null | sort | tail -1)"
+  if [ -n "$newest" ]; then
+    timeout 20m make --no-print-directory rr-metrics RUN="$newest" || echo "swarm.sh: rr-metrics failed for $newest"
+  else
+    make --no-print-directory dashboard || true
+  fi
+  pub="${PUBLISH_METRICS-}"
+  if [ "$pub" = 1 ] || { [ -z "${PUBLISH_METRICS+x}" ] && [ -n "${RAILWAY_ENVIRONMENT:-${RAILWAY_ENVIRONMENT_NAME:-}}" ]; }; then
+    docker/publish_metrics.sh "$rc" || echo "swarm.sh: WARNING: publishing the metrics failed (see above)"
+  else
+    echo "swarm.sh: metrics recorded locally (publish: on Railway or PUBLISH_METRICS=1)"
+  fi
+}
+record_metrics || true
+
 # the manager's final report, in the job log too (the artifact holds the same text plus token usage)
 echo "===== swarm report (last 4000 chars) ====="
 python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("result") or "(no result - see the claude output above)")' docker/last-run-metrics.json || true
