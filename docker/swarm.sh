@@ -97,7 +97,7 @@ notify_run() {
   [ -n "${GITHUB_ACTIONS:-}" ] && where="actions${GITHUB_RUN_ID:+ run $GITHUB_RUN_ID}"
   [ -n "${CODESPACES:-}" ] && where=codespaces
   local metrics="$home/docker/last-run-metrics.json" payload
-  payload=$(FAIL_REASON="${FAIL_REASON:-}" python3 - "$metrics" "$rc" "${kind:-unknown}" "${SWARM_BRANCH:-}" "$where" "$PR_URLS" \
+  payload=$(FAIL_REASON="${FAIL_REASON:-}" DIAG_DIR="$home/docker" python3 - "$metrics" "$rc" "${kind:-unknown}" "${SWARM_BRANCH:-}" "$where" "$PR_URLS" \
                       "$(( $(date +%s) - t_start ))" "$(git rev-parse --short HEAD 2>/dev/null || echo -)" <<'PY'
 import json, os, sys
 path, rc, kind, branch, where, prs, secs, sha = sys.argv[1:9]
@@ -106,10 +106,47 @@ try:
 except (OSError, ValueError):
     m = {}
 note = os.environ.get("FAIL_REASON") or {"124": "stopped by SWARM_TIMEOUT"}.get(rc, "")
+FENCE = "`" * 3
+
+
+def tail(name, n):
+    try:
+        lines = open(os.path.join(os.environ.get("DIAG_DIR", "."), name), errors="replace").read().splitlines()
+    except OSError:
+        return []
+    return [l[:300] for l in lines if l.strip()][-n:]
+
+
+def last_error():
+    # the stream's final result event (or an error event) usually names the cause: API error, rate limit, max turns
+    for l in reversed(tail("last-run-stream.jsonl", 200)):
+        try:
+            ev = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and (ev.get("type") == "result" or "error" in str(ev.get("type", "")) or ev.get("is_error")):
+            keep = {k: ev[k] for k in ("type", "subtype", "is_error", "error", "result", "num_turns", "duration_ms") if k in ev}
+            return json.dumps(keep)[:600]
+    return ""
+
+
+report = m.get("result") or "(no manager report)"
+if rc != "0":
+    # A failed session: append the end of its output, so the cause is on the issue and not only in a Railway log.
+    parts = []
+    err = last_error()
+    if err:
+        parts += ["Last result/error event:", "", FENCE, err, FENCE]
+    for title, name, n in (("Last progress lines", "last-run-progress.log", 20), ("Last stderr lines", "last-run-stderr.log", 30)):
+        t = tail(name, n)
+        if t:
+            parts += ["", f"{title} ({name}):", "", FENCE, *(x.replace(FENCE, "` ` `") for x in t), FENCE]
+    if parts:
+        report = report[-1500:] + f"\n\n**Session failed (exit {rc}).**\n\n" + "\n".join(parts)
 print(json.dumps({"event_type": "swarm-report", "client_payload": {
     "kind": kind, "branch": branch, "rc": rc, "note": note, "where": where, "sha": sha,
     "prs": " ".join(prs.split()), "minutes": round(int(secs) / 60, 1),
-    "cost_usd": m.get("total_cost_usd"), "report": (m.get("result") or "(no manager report)")[-4000:]}}))
+    "cost_usd": m.get("total_cost_usd"), "report": report[-6000:]}}))
 PY
 ) || return 0
   local code
@@ -198,10 +235,15 @@ swarm_before="$(git ls-remote --heads origin 'refs/heads/swarm/*' 2>/dev/null | 
 tmo="${SWARM_TIMEOUT:-4h}"
 echo "swarm.sh: starting the session (time limit ${tmo/#0/none}; progress below, raw stream -> docker/last-run-stream.jsonl)"
 set +e
+# stderr and the progress lines are also kept (docker/last-run-{stderr,progress}.log) so a failed run's report can
+# show the end of its output - a Railway log may be gone by the time anyone looks (axi, 2026-12-30: exit 1, no logs).
+: > docker/last-run-stderr.log
 if [ "$tmo" = 0 ]; then
-  "${cmd[@]}" < /dev/null | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl
+  "${cmd[@]}" < /dev/null 2> >(tee docker/last-run-stderr.log >&2) \
+    | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl | tee docker/last-run-progress.log
 else
-  timeout --kill-after=120 "$tmo" "${cmd[@]}" < /dev/null | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl
+  timeout --kill-after=120 "$tmo" "${cmd[@]}" < /dev/null 2> >(tee docker/last-run-stderr.log >&2) \
+    | python3 docker/swarm_progress.py "$out" docker/last-run-stream.jsonl | tee docker/last-run-progress.log
 fi
 rc=${PIPESTATUS[0]}
 set -e
@@ -229,7 +271,7 @@ json.dump({"rc": rc, "agents": rows, "models": models, "total_cost_usd": d.get("
            "start_sha": start_sha, "end_sha": end_sha, "branch": branch,
            "result": (d.get("result") or "")[-4000:]}, sys.stdout, indent=2)
 PY
-[ "$PWD" != "$home" ] && mkdir -p "$home/docker" && cp -f docker/last-run-metrics.json docker/last-run-stream.jsonl "$home/docker/"
+[ "$PWD" != "$home" ] && mkdir -p "$home/docker" && cp -f docker/last-run-metrics.json docker/last-run-stream.jsonl docker/last-run-stderr.log docker/last-run-progress.log "$home/docker/" 2>/dev/null || true
 echo "swarm.sh: claude exited $rc; usage -> $home/docker/last-run-metrics.json"
 
 # Open the run's draft PR here, not in the agents: `gh` is not in the headless allow list, so a manager told to
