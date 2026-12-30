@@ -37,19 +37,25 @@
    "state": "running",
    "step": 2,
    "msg": "make rr N=30 JOBS=4 SEED=1000 started"
+  },
+  {
+   "t": "2026-12-30T16:41:02+00:00",
+   "state": "running",
+   "step": 2,
+   "msg": "result jobs=30 fails=0 clusters=0"
   }
  ],
  "task": "rr-build + rr N=30 JOBS=4 SEED=1000 + rr-triage",
  "steps": 3,
  "step": 2,
- "updated": "2026-12-30T16:40:52+00:00",
+ "updated": "2026-12-30T16:41:02+00:00",
  "branch": "swarm/2026-12-30-1640-rr",
- "sha": "f2a96fb",
+ "sha": "52c7e78",
  "blocker": "",
  "results": {
   "jobs": 30,
   "fails": 0,
   "clusters": 0,
-  "note": "make rr N=30 JOBS=4 SEED=1000, run dv/random/runs/20261229T170009Z"
+  "note": "run dir dv/random/runs/20261230T164051Z seed_base=1000"
  }
 }
