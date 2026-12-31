@@ -1,0 +1,40 @@
+{
+  "rc": 0,
+  "agents": [
+    {
+      "agent": "all",
+      "model": "claude-sonnet-5-5",
+      "tokens": 3663417,
+      "status": "PASS"
+    },
+    {
+      "agent": "all",
+      "model": "claude-haiku-5-5",
+      "tokens": 250088,
+      "status": "PASS"
+    }
+  ],
+  "models": {
+    "claude-sonnet-5-5": {
+      "input": 132,
+      "output": 35232,
+      "cache_read": 3515125,
+      "cache_creation": 112928,
+      "cost_usd": 1.0241729999999998
+    },
+    "claude-haiku-5-5": {
+      "input": 24,
+      "output": 3892,
+      "cache_read": 220852,
+      "cache_creation": 25320,
+      "cost_usd": 0.00732192
+    }
+  },
+  "total_cost_usd": 1.0314949199999996,
+  "duration_ms": 1080863,
+  "num_turns": 17,
+  "start_sha": "e8566a98a7a2b9c1162c4190d206d94c0c40d9a2",
+  "end_sha": "92da156b8ef81bfac746c310ececa5f454ac9593",
+  "branch": "swarm/2026-12-31-1120-rr",
+  "result": "Two clean batches (30 jobs, then 100 jobs), so I stopped there. I opened the results files and confirmed fail=0 in the run output, and `make rr-replay` is clean. The merged work is pushed on `swarm/2026-12-31-1120-rr`.\n\n- **Bootstrap:** none needed. `RR_STATUS` was already `present`.\n- **Batch 1:** `make rr N=30 JOBS=4 SEED=1000` gave 30 pass, 0 fail, 0 clusters (`dv/random/runs/20261231T112049Z`).\n- **Batch 2:** `make rr N=100 JOBS=4 SEED=9000` gave 100 pass, 0 fail (`dv/random/runs/20261231T113800Z`). I ran it on the merged tree after a fresh `make rr-build`.\n- **Replay:** `make rr-replay` reports `entries=9 gate_failures=0`.\n- **Clusters, root causes and fixes:** there were none, so nothing needed a debugger. No DUT bug was found.\n- **No dutfix branch:** `git diff rtl` is empty, so I opened no `swarm/*-dutfix-*` branch.\n- **Backlog items done:** I merged B3 and B4 from the test-author's branch `swarm/2026-12-31-rr-backlog`. That branch exists only locally and was never pushed. It's merged here, so its work is on the pushed integration branch.\n  - **B3:**\n    - `+bready=PCT` holds BREADY low for PCT% of cycles while a write response is awaited.\n    - `+wskew=N` starts AW and the W stream after independent random delays of 0..N.\n  - **B4:** `+long=PCT` mixes in INCR bursts longer than 16 beats. Every R beat and the B response must be SLVERR with matching IDs, and RLAST must land on the right beat.\n  - **Contract and configs:** the DUT meets the SLVERR contract in SCAN_ISSUES #1. Four configs are appended (`bready`, `wskew`, `long`, `long_skew`), so config = `i mod 13`.\n  - **Corpus:** there are four new `fixed:true` entries. Existing configs are bit-identical; I checked `default`, `strb` and `outst_strb` at seed 7, not the other existing configs.\n  - **Mutation tests:** four mutations were each caught: BREADY hold dropped, early W swallowed, local SLVERR changed to OKAY, and RLAST off by one. The test-author reported these, and I did not rerun them. The RLAST-off-by-one failure signature was not triaged.\n  - **Docs:** `dv/random/README.md` and `docs/NOTES.md` are updated.\n- **Open items:** B5 (ERROR-recovery or reset mid-traffic), B6 (`OOO_EN=1` and `NUM_RP=2` builds) and B7 (read/write ID collisions, wider data) are not started. The batches ran only at the default build parameters.\n- **Not run:**\n  - I did not run `make check`, `regress` or `formal`. There was no RTL change and they are outside the rr flow.\n  - I did not run `make metrics`, as instructed.\n  - The budget of 4 batches was not spent. I stopped early because two consecutive batches were clean."
+}
