@@ -1,6 +1,6 @@
 {
  "worker": "rr-test-author-b1",
- "state": "done",
+ "state": "running",
  "history": [
   {
    "t": "2026-12-29T17:01:11+00:00",
@@ -13,12 +13,18 @@
    "state": "done",
    "step": 5,
    "msg": "B1+B2 done, see final report"
+  },
+  {
+   "t": "2026-12-31T11:22:12+00:00",
+   "state": "running",
+   "step": 0,
+   "msg": "started"
   }
  ],
- "task": "rr backlog B1 WSTRB + B2 outstanding reads",
- "steps": 5,
- "step": 5,
- "updated": "2026-12-29T17:04:05+00:00",
- "branch": "swarm/2026-12-29-rr-backlog",
- "sha": "eab894c"
+ "task": "rr B3+B4",
+ "steps": 6,
+ "step": 0,
+ "updated": "2026-12-31T11:22:12+00:00",
+ "branch": "swarm/2026-12-31-rr-backlog",
+ "sha": "e4d605b"
 }
