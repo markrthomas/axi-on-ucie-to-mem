@@ -1,6 +1,6 @@
 {
  "worker": "rr-runner-b1",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2026-12-29T16:59:32+00:00",
@@ -37,14 +37,20 @@
    "state": "running",
    "step": 0,
    "msg": "result jobs=30 fails=0 clusters=0"
+  },
+  {
+   "t": "2026-12-31T11:21:55+00:00",
+   "state": "done",
+   "step": 4,
+   "msg": "rr N=30 JOBS=4 SEED=1000: 30/30 PASS, 0 fail, 0 clusters; run dir dv/random/runs/20261231T112049Z"
   }
  ],
  "task": "rr build + N=30 JOBS=4 SEED=1000 batch and triage",
  "steps": 4,
- "step": 0,
- "updated": "2026-12-31T11:21:54+00:00",
+ "step": 4,
+ "updated": "2026-12-31T11:21:55+00:00",
  "branch": "swarm/2026-12-31-1120-rr",
- "sha": "be9b7f9",
+ "sha": "a230c69",
  "blocker": "",
  "results": {
   "jobs": 30,
