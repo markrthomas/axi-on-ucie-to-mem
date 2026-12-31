@@ -100,8 +100,8 @@ the documented contract is that `ARESETn` is the only recovery; `dv/sv` section
 ### Random regression (`dv/random`)
 `tb_rr.sv` carries its own xorshift32 PRNG seeded from `+seed` rather than
 `$urandom`, so the same seed gives the same stimulus on any simulator. It drives
-RREADY randomly per cycle but keeps BREADY high and WSTRB all-ones (the reference
-memory models full-word writes only; see backlog B1/B3). The Verilator build adds
+RREADY randomly per cycle; opt-in knobs add random WSTRB (B1), outstanding reads (B2),
+BREADY stalls + AW/W skew (B3) and over-long SLVERR bursts (B4), see `dv/random/README.md`. The Verilator build adds
 `-Wno-fatal -Wno-lint -Wno-style`: lint is the `lint` target's job, not the sim build's.
 
 ### `axi4_sva` stability uses `===`
