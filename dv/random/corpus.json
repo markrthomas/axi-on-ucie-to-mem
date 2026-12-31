@@ -5,6 +5,10 @@
     {"name": "smoke-tight",    "seed": 2,  "config": "tight",    "fixed": true, "note": "no gaps / no back-pressure"},
     {"name": "smoke-bp-heavy", "seed": 3,  "config": "bp_heavy", "fixed": true, "note": "75% RREADY stall"},
     {"name": "smoke-hot",      "seed": 4,  "config": "hot",      "fixed": true, "note": "64-word window, heavy aliasing"},
-    {"name": "smoke-wrapfix",  "seed": 6,  "config": "wrap_fix", "fixed": true, "note": "WRAP + FIXED only"}
+    {"name": "smoke-wrapfix",  "seed": 6,  "config": "wrap_fix", "fixed": true, "note": "WRAP + FIXED only"},
+    {"name": "smoke-bready",   "seed": 5009, "config": "bready",   "fixed": true, "note": "B3 BREADY stalls (caught S_B ignoring BREADY mutation)"},
+    {"name": "smoke-wskew",    "seed": 5010, "config": "wskew",    "fixed": true, "note": "B3 W/AW skew (caught early-W-in-IDLE mutation)"},
+    {"name": "smoke-long",     "seed": 5011, "config": "long",     "fixed": true, "note": "B4 over-long SLVERR bursts"},
+    {"name": "smoke-long-skew","seed": 5012, "config": "long_skew","fixed": true, "note": "B4 + skew + BREADY + outstanding reads"}
   ]
 }
