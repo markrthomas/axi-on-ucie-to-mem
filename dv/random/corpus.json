@@ -5,6 +5,8 @@
     {"name": "smoke-tight",    "seed": 2,  "config": "tight",    "fixed": true, "note": "no gaps / no back-pressure"},
     {"name": "smoke-bp-heavy", "seed": 3,  "config": "bp_heavy", "fixed": true, "note": "75% RREADY stall"},
     {"name": "smoke-hot",      "seed": 4,  "config": "hot",      "fixed": true, "note": "64-word window, heavy aliasing"},
-    {"name": "smoke-wrapfix",  "seed": 6,  "config": "wrap_fix", "fixed": true, "note": "WRAP + FIXED only"}
+    {"name": "smoke-wrapfix",  "seed": 6,  "config": "wrap_fix", "fixed": true, "note": "WRAP + FIXED only"},
+    {"name": "smoke-bready-wskew", "seed": 3, "config": "bready", "fixed": true, "note": "B3: random BREADY stall + W early/late vs AW"},
+    {"name": "smoke-longburst", "seed": 3, "config": "longburst", "fixed": true, "note": "B4: over-long bursts -> SLVERR contract (no DUT finding; B4 contract holds)"}
   ]
 }
