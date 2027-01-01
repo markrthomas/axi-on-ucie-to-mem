@@ -4,37 +4,37 @@
     {
       "agent": "all",
       "model": "claude-sonnet-5-5",
-      "tokens": 3663417,
+      "tokens": 2481222,
       "status": "PASS"
     },
     {
       "agent": "all",
       "model": "claude-haiku-5-5",
-      "tokens": 250088,
+      "tokens": 208369,
       "status": "PASS"
     }
   ],
   "models": {
     "claude-sonnet-5-5": {
-      "input": 132,
-      "output": 35232,
-      "cache_read": 3515125,
-      "cache_creation": 112928,
-      "cost_usd": 1.0241729999999998
+      "input": 104,
+      "output": 31845,
+      "cache_read": 2359644,
+      "cache_creation": 89629,
+      "cost_usd": 0.8082194000000005
     },
     "claude-haiku-5-5": {
-      "input": 24,
-      "output": 3892,
-      "cache_read": 220852,
-      "cache_creation": 25320,
-      "cost_usd": 0.00732192
+      "input": 22,
+      "output": 3173,
+      "cache_read": 181525,
+      "cache_creation": 23649,
+      "cost_usd": 0.006360075
     }
   },
-  "total_cost_usd": 1.0314949199999996,
-  "duration_ms": 1080863,
-  "num_turns": 17,
+  "total_cost_usd": 0.8145794750000004,
+  "duration_ms": 525878,
+  "num_turns": 15,
   "start_sha": "e8566a98a7a2b9c1162c4190d206d94c0c40d9a2",
-  "end_sha": "92da156b8ef81bfac746c310ececa5f454ac9593",
-  "branch": "swarm/2026-12-31-1120-rr",
-  "result": "Two clean batches (30 jobs, then 100 jobs), so I stopped there. I opened the results files and confirmed fail=0 in the run output, and `make rr-replay` is clean. The merged work is pushed on `swarm/2026-12-31-1120-rr`.\n\n- **Bootstrap:** none needed. `RR_STATUS` was already `present`.\n- **Batch 1:** `make rr N=30 JOBS=4 SEED=1000` gave 30 pass, 0 fail, 0 clusters (`dv/random/runs/20261231T112049Z`).\n- **Batch 2:** `make rr N=100 JOBS=4 SEED=9000` gave 100 pass, 0 fail (`dv/random/runs/20261231T113800Z`). I ran it on the merged tree after a fresh `make rr-build`.\n- **Replay:** `make rr-replay` reports `entries=9 gate_failures=0`.\n- **Clusters, root causes and fixes:** there were none, so nothing needed a debugger. No DUT bug was found.\n- **No dutfix branch:** `git diff rtl` is empty, so I opened no `swarm/*-dutfix-*` branch.\n- **Backlog items done:** I merged B3 and B4 from the test-author's branch `swarm/2026-12-31-rr-backlog`. That branch exists only locally and was never pushed. It's merged here, so its work is on the pushed integration branch.\n  - **B3:**\n    - `+bready=PCT` holds BREADY low for PCT% of cycles while a write response is awaited.\n    - `+wskew=N` starts AW and the W stream after independent random delays of 0..N.\n  - **B4:** `+long=PCT` mixes in INCR bursts longer than 16 beats. Every R beat and the B response must be SLVERR with matching IDs, and RLAST must land on the right beat.\n  - **Contract and configs:** the DUT meets the SLVERR contract in SCAN_ISSUES #1. Four configs are appended (`bready`, `wskew`, `long`, `long_skew`), so config = `i mod 13`.\n  - **Corpus:** there are four new `fixed:true` entries. Existing configs are bit-identical; I checked `default`, `strb` and `outst_strb` at seed 7, not the other existing configs.\n  - **Mutation tests:** four mutations were each caught: BREADY hold dropped, early W swallowed, local SLVERR changed to OKAY, and RLAST off by one. The test-author reported these, and I did not rerun them. The RLAST-off-by-one failure signature was not triaged.\n  - **Docs:** `dv/random/README.md` and `docs/NOTES.md` are updated.\n- **Open items:** B5 (ERROR-recovery or reset mid-traffic), B6 (`OOO_EN=1` and `NUM_RP=2` builds) and B7 (read/write ID collisions, wider data) are not started. The batches ran only at the default build parameters.\n- **Not run:**\n  - I did not run `make check`, `regress` or `formal`. There was no RTL change and they are outside the rr flow.\n  - I did not run `make metrics`, as instructed.\n  - The budget of 4 batches was not spent. I stopped early because two consecutive batches were clean."
+  "end_sha": "87f96d9bbd6933d9be4b99222192fe07c0852328",
+  "branch": "swarm/2027-01-01-1119-rr",
+  "result": "No random regression job failed in this run: there were no failure clusters, no root causes and no fixes, and no DUT-fix branch was opened. Two batches ran clean (30 jobs, then 100), and I merged the backlog branch into `swarm/2027-01-01-1119-rr` and pushed it.\n\n**Bootstrap:** not needed, because `RR_STATUS` was already `present`.\n\n**Batches** (I opened the results file for batch 1 and saw all 30 lines PASS; the others are the banner lines I read):\n- **Batch 1:** `make rr N=30 JOBS=4 SEED=1000` gave fail=0 (run `20270101T111936Z`), and triage found 0 clusters.\n- **Batch 2:** `make rr N=100 JOBS=4 SEED=20000` gave fail=0 (run `20270101T112753Z`), run on the merged B3/B4 stimulus.\n- **Replay:** `make rr-replay` ran 7 entries with 0 gate failures.\n\n**Backlog items done** (`rr-test-author`, branch `swarm/2027-01-01-rr-backlog`, merged):\n- **B3:** random BREADY back-pressure (`+bready`) and early/late W relative to AW (`+wskew`).\n- **B4:** over-long bursts (`+long`), expecting SLVERR on every R beat and on B. They found no conflict with the RTL.\n- **Configs:** new configs `bready` and `longburst`, so config is now `i mod 11`.\n- **Corpus:** corpus ids `smoke-bready-wskew` and `smoke-longburst` were added as fixed:true.\n- **Default path:** the existing default and hot seeds give the same write counts, read beats and end times as before, per the test-author's report. I did not re-run that comparison.\n- **RTL:** no `rtl/` change.\n\n**Mutation checks** (test-author's report, RTL restored afterwards; I did not re-run them):\n- `S_B: if (s_bready)` changed to `S_B:` made 6 jobs fail, in the `bready` and `longburst` configs only.\n- Forcing `s_rresp` to OKAY made 3 jobs fail, in `longburst` only.\n- Moving the `aw_long` threshold by `+100` made 3 jobs fail, in `longburst` only.\n- `s_wready | s_wvalid` failed every config, so it proves the checker but not the skew.\n\n**Open items:**\n- `+wskew` has no mutation that only it catches, so its teeth are unproven. A mutation that drops a W beat captured before AW would close that gap.\n- B5 to B7 are still open: ERROR recovery and reset mid-traffic, the `OOO_EN=1` and `NUM_RP=2` builds, and ID collisions with wider data.\n\n**What did not run:**\n- The 4-batch budget was not spent, because two consecutive batches were clean.\n- I did not run `make check` or `make metrics`.\n- The worker branch had no remote, so I merged it locally.\n- The `rr-test-author` worktree is left under `.claude/worktrees/`."
 }
