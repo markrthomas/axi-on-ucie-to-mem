@@ -1,6 +1,6 @@
 {
  "worker": "rr-test-author-b1",
- "state": "running",
+ "state": "done",
  "history": [
   {
    "t": "2026-12-29T17:01:11+00:00",
@@ -25,13 +25,19 @@
    "state": "running",
    "step": 2,
    "msg": "B3/B4 TB+configs built, defaults bit-identical"
+  },
+  {
+   "t": "2027-01-01T11:27:29+00:00",
+   "state": "done",
+   "step": 5,
+   "msg": "B3+B4 done, see final report"
   }
  ],
  "task": "B3+B4 rr stimulus",
  "steps": 5,
- "step": 2,
- "updated": "2027-01-01T11:22:51+00:00",
+ "step": 5,
+ "updated": "2027-01-01T11:27:29+00:00",
  "branch": "swarm/2027-01-01-rr-backlog",
- "sha": "6be6785",
+ "sha": "fe9b5f6",
  "blocker": ""
 }
