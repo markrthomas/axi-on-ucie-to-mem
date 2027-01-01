@@ -36,6 +36,9 @@ CONFIGS = {
     "strb":     "+xfers=300 +maxlen=15 +gap=2 +bp=25 +win=128 +burst=7 +strb=70",
     "outst":    "+xfers=150 +maxlen=7 +gap=1 +bp=30 +win=256 +burst=7 +outst=8 +hold=40",
     "outst_strb": "+xfers=200 +maxlen=3 +gap=0 +bp=50 +win=64 +burst=7 +outst=6 +hold=80 +strb=50",
+    # opt-in stimulus (backlog B3/B4)
+    "bready":   "+xfers=250 +maxlen=7 +gap=1 +bp=30 +win=128 +burst=7 +bready=70 +wskew=6 +strb=30",
+    "longburst": "+xfers=200 +maxlen=15 +gap=2 +bp=30 +win=2048 +burst=7 +long=15 +bready=30 +wskew=4",
 }
 ORDER = list(CONFIGS)
 
