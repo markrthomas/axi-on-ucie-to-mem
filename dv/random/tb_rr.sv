@@ -15,6 +15,14 @@
 //           +outst=K    B2: reads may issue 2..K back-to-back ARs before any R
 //                       is accepted (K<=8); checked in order against ref_mem
 //           +hold=N     B2: RREADY held low for 0..N cycles before draining
+//           +bready=PCT B3: BREADY low with PCT% per cycle while a B is owed
+//           +wskew=N    B3: W relative to AW randomised: AW first (legacy), W
+//                       first (AW delayed 1..N cycles) or W late (1..N after AW)
+//           +long=PCT   B4: PCT% of transactions are over-long INCR bursts
+//                       (17..256 beats, > MAX_WBEATS/MAX_RBEATS); contract
+//                       (docs/NOTES.md, SCAN_ISSUES #1): every R beat / the B
+//                       is SLVERR (RID/BID/RLAST still checked), a long write
+//                       must NOT modify memory (ref_mem untouched)
 // Own xorshift32 PRNG seeded once from +seed => identical on every simulator.
 // Banners: "[RR-TB] PASS ..." / "[RR-TB] ERR <kind>: ..." / "[RR-TB] FAIL ...".
 // -----------------------------------------------------------------------------
@@ -59,7 +67,7 @@ module tb_rr
   int errors, reads, writes;
   int unsigned prng;
   int cfg_xfers, cfg_maxlen, cfg_gap, cfg_bp, cfg_win, cfg_burst;
-  int cfg_strb, cfg_outst, cfg_hold;
+  int cfg_strb, cfg_outst, cfg_hold, cfg_bready, cfg_wskew, cfg_long;
 
   function automatic int unsigned rnd32();
     prng ^= prng << 13; prng ^= prng >> 17; prng ^= prng << 5;
@@ -125,8 +133,73 @@ module tb_rr
     end
   endtask
 
+  // B3/B4 write: AW and W run as parallel threads (W early / late), random
+  // BREADY back-pressure, optional over-long burst (expect SLVERR, no memory
+  // update).  Only used when a B3/B4 knob is on; wburst above is untouched.
+  task automatic wburst2(input logic [IW-1:0] id, input logic [AW-1:0] addr,
+                         input logic [7:0] len, input logic [1:0] bt,
+                         input bit islong);
+    logic [AW-1:0] a;
+    logic [DW-1:0] d;
+    logic [SW-1:0] st;
+    int mode, da, dw;
+    bit aw_done, got;
+    begin
+      mode = 0; da = 0; dw = 0;
+      if (cfg_wskew > 0) begin
+        mode = rnd(3);
+        if (mode == 1) da = 1 + rnd(cfg_wskew);
+        if (mode == 2) dw = 1 + rnd(cfg_wskew);
+      end
+      aw_done = 1'b0;
+      a = addr;
+      fork
+        begin
+          idle(da);
+          @(negedge ACLK);
+          AWID = id; AWADDR = addr; AWLEN = len; AWSIZE = SZ4; AWBURST = bt;
+          AWPROT = 3'b000; AWVALID = 1'b1;
+          @(posedge ACLK); while (!AWREADY) @(posedge ACLK);
+          @(negedge ACLK); AWVALID = 1'b0;
+          aw_done = 1'b1;
+        end
+        begin
+          if (mode != 1) wait (aw_done);
+          idle(dw);
+          for (int k = 0; k <= int'(len); k++) begin
+            if (cfg_gap > 0 && rnd(4) == 0) idle(rnd(cfg_gap + 1));
+            @(negedge ACLK);
+            d = rnd32();
+            st = {SW{1'b1}};
+            if (cfg_strb > 0 && rnd(100) < cfg_strb) st = SW'(rnd(1 << SW));
+            WDATA = d; WSTRB = st;
+            WLAST = (k == int'(len)); WVALID = 1'b1;
+            @(posedge ACLK); while (!WREADY) @(posedge ACLK);
+            if (!islong)
+              for (int b = 0; b < SW; b++)
+                if (st[b]) ref_mem[a[MEM_ADDR_W-1:2]][b*8 +: 8] = d[b*8 +: 8];
+            a = nxt_addr(a, addr, bt, len);
+            @(negedge ACLK); WVALID = 1'b0; WLAST = 1'b0;
+          end
+        end
+      join
+      got = 1'b0;
+      while (!got) begin                         // random BREADY back-pressure
+        BREADY = (rnd(100) >= cfg_bready);
+        @(posedge ACLK);
+        got = BVALID && BREADY;
+        if (!got) @(negedge ACLK);
+      end
+      writes++;
+      if (BRESP !== (islong ? 2'b10 : 2'b00)) begin errors++; $display("[RR-TB] ERR bad-bresp: BRESP=%b", BRESP); end
+      if (BID   !== id)    begin errors++; $display("[RR-TB] ERR bid-mismatch: got %0d exp %0d", BID, id); end
+      @(negedge ACLK); BREADY = 1'b1;
+    end
+  endtask
+
   task automatic rburst(input logic [IW-1:0] id, input logic [AW-1:0] addr,
-                        input logic [7:0] len, input logic [1:0] bt);
+                        input logic [7:0] len, input logic [1:0] bt,
+                        input bit experr = 1'b0);
     logic [AW-1:0] a;
     int k;
     bit got;
@@ -136,13 +209,14 @@ module tb_rr
       ARPROT = 3'b000; ARVALID = 1'b1;
       @(posedge ACLK); while (!ARREADY) @(posedge ACLK);
       @(negedge ACLK); ARVALID = 1'b0;
-      rbeats(id, addr, len, bt);
+      rbeats(id, addr, len, bt, experr);
     end
   endtask
 
   // R-channel drain + check for one burst (shared by rburst / rmulti)
   task automatic rbeats(input logic [IW-1:0] id, input logic [AW-1:0] addr,
-                        input logic [7:0] len, input logic [1:0] bt);
+                        input logic [7:0] len, input logic [1:0] bt,
+                        input bit experr = 1'b0);
     logic [AW-1:0] a;
     int k;
     bit got;
@@ -157,12 +231,12 @@ module tb_rr
           if (!got) @(negedge ACLK);
         end
         reads++;
-        if (RDATA !== ref_mem[a[MEM_ADDR_W-1:2]]) begin
+        if (!experr && RDATA !== ref_mem[a[MEM_ADDR_W-1:2]]) begin
           errors++;
           $display("[RR-TB] ERR data-mismatch: beat %0d @0x%05h got 0x%08h exp 0x%08h",
                    k, a, RDATA, ref_mem[a[MEM_ADDR_W-1:2]]);
         end
-        if (RRESP !== 2'b00) begin errors++; $display("[RR-TB] ERR bad-rresp: RRESP=%b", RRESP); end
+        if (RRESP !== (experr ? 2'b10 : 2'b00)) begin errors++; $display("[RR-TB] ERR bad-rresp: RRESP=%b", RRESP); end
         if (RID   !== id)    begin errors++; $display("[RR-TB] ERR rid-mismatch: got %0d exp %0d", RID, id); end
         if (RLAST !== (k == int'(len))) begin
           errors++; $display("[RR-TB] ERR rlast-mismatch: beat %0d of %0d", k, int'(len)+1);
@@ -236,6 +310,7 @@ module tb_rr
 
   logic [AW-1:0] pa; logic [7:0] pl; logic [1:0] pb;
   int seed_v, n, i;
+  bit isl;
   initial begin
     if (!$value$plusargs("seed=%d", seed_v))       seed_v = 1;
     if (!$value$plusargs("xfers=%d", cfg_xfers))   cfg_xfers = 200;
@@ -247,6 +322,9 @@ module tb_rr
     if (!$value$plusargs("strb=%d", cfg_strb))     cfg_strb = 0;
     if (!$value$plusargs("outst=%d", cfg_outst))   cfg_outst = 0;
     if (!$value$plusargs("hold=%d", cfg_hold))     cfg_hold = 0;
+    if (!$value$plusargs("bready=%d", cfg_bready)) cfg_bready = 0;
+    if (!$value$plusargs("wskew=%d", cfg_wskew))   cfg_wskew = 0;
+    if (!$value$plusargs("long=%d", cfg_long))     cfg_long = 0;
     if (cfg_outst > 8) cfg_outst = 8;
     if (cfg_maxlen > 15) cfg_maxlen = 15;
     if (cfg_win > WORDS - 16) cfg_win = WORDS - 16;
@@ -269,9 +347,17 @@ module tb_rr
 
     for (n = 0; n < cfg_xfers; n++) begin
       pick(pa, pl, pb);
-      if (rnd(2) == 0) wburst(4'(rnd(16)), pa, pl, pb);
-      else if (cfg_outst > 1) rmulti();
-      else             rburst(4'(rnd(16)), pa, pl, pb);
+      isl = 1'b0;
+      if (cfg_long > 0 && rnd(100) < cfg_long) begin   // B4: over-long INCR
+        isl = 1'b1; pb = BI; pl = 8'(16 + rnd(240));
+        pa = (AW'(rnd(cfg_win)) & ~AW'(255)) << 2;      // 1KB-aligned: no 4KB cross
+      end
+      if (rnd(2) == 0) begin
+        if (cfg_bready > 0 || cfg_wskew > 0 || isl) wburst2(4'(rnd(16)), pa, pl, pb, isl);
+        else wburst(4'(rnd(16)), pa, pl, pb);
+      end
+      else if (cfg_outst > 1 && !isl) rmulti();
+      else             rburst(4'(rnd(16)), pa, pl, pb, isl);
       idle(rnd(cfg_gap + 1));
     end
     // final sweep: read back a handful of random words

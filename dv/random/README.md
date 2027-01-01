@@ -19,7 +19,7 @@ xorshift32 seeded once from `+seed=N`, so a seed is bit-identical across runs.
 | command | what |
 |---|---|
 | `make rr-build` | build `dv/random/obj_dir/vrr` once (`VL_JOBS=2` default, see below) |
-| `make rr N=<n> JOBS=<j> [SEED=<base>]` | n jobs, seeds `SEED+i`, config = `i mod 6`; writes `dv/random/runs/<UTC>/results.jsonl`; prints `rr run: <dir> seed_base=<s> jobs=<n> fail=<f>`; non-zero iff f > 0 |
+| `make rr N=<n> JOBS=<j> [SEED=<base>]` | n jobs, seeds `SEED+i`, config = `i mod 11`; writes `dv/random/runs/<UTC>/results.jsonl`; prints `rr run: <dir> seed_base=<s> jobs=<n> fail=<f>`; non-zero iff f > 0 |
 | `make rr-triage RUN=<dir>` | cluster FAILs by signature: count, configs, repro |
 | `make rr-replay` | rerun `corpus.json`; entries with `"fixed": true` must PASS (the gate; ~1 s) |
 | `python3 dv/random/rr.py one --seed S --config C` | single-job repro, prints the log |
@@ -59,8 +59,10 @@ gives `data-mismatch` (strb configs only); dropping `!q_full` from `s_arready` i
 
 - B1 DONE random WSTRB: `+strb=PCT`; `axi_lite_mem` does byte-strobed writes and the bridges carry WSTRB end to end, so the TB reference memory updates per byte lane (strobe 0..F incl. 0). Configs `strb`, `outst_strb`.
 - B2 DONE multiple outstanding reads with RREADY held low: `+outst=K` (2..K back-to-back ARs, random IDs, in-order check), `+hold=N` (RREADY low 0..N cycles). Configs `outst`, `outst_strb`.
-- B3 random BREADY back-pressure and early/late W relative to AW
-- B4 over-long bursts (SLVERR contract, SCAN_ISSUES #1) mixed in
+- B3 DONE random BREADY back-pressure and early/late W relative to AW: `+bready=PCT` (BREADY low PCT% per cycle while B owed), `+wskew=N` (AW first / W first with AW delayed 1..N / W late 1..N, AW and W as parallel threads). Config `bready`.
+- B4 DONE over-long bursts (SLVERR contract, SCAN_ISSUES #1): `+long=PCT` turns PCT% of transactions into 17..256-beat INCR bursts; checker expects SLVERR on every R beat / the B (RID/BID/RLAST still checked) and the reference memory untouched by a long write. Config `longburst`. No RTL conflict found: the contract holds on seeds 5000.. and 9000.. (no open DUT finding).
+
+B3/B4 are opt-in (`+bready`, `+wskew`, `+long` default 0; the new `wburst2` is used only when one is on, and no extra PRNG draw happens otherwise): configs 1-9 are bit-identical (default s7 = 102 / 783 / t=79030, hot s9 = 164 / 611 / t=71560, unchanged). Configs appended (`bready`, `longburst`) so config = `i mod 11`. Teeth (each restored, clean afterwards): initiator `S_B: if (s_bready)` -> `S_B:` fires the bound `a_b_hold` SVA in `bready`/`longburst` only (6/33 jobs); `s_rresp = e_r ? 2'b00` gives `bad-rresp` in `longburst` only (3/33); `aw_long` threshold `+100` (long write enters the AoU path) gives `timeout` in `longburst` only (3/33). `wskew` has no skew-specific mutation yet: a `s_wready | s_wvalid` mutation fails all configs (33/33), so it proves the checker, not the skew.
 - B5 ERROR-recovery / reset mid-traffic (reference memory reset semantics)
 - B6 `OOO_EN=1` and `NUM_RP=2` builds with different-ID overtake (reuse `dv/ooo`, `dv/mrp` checkers)
 - B7 mixed read/write ID collisions, wider AXI_DATA_W
