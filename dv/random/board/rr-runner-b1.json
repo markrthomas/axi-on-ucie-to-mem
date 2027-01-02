@@ -1,6 +1,6 @@
 {
  "worker": "rr-runner-b1",
- "state": "running",
+ "state": "blocked",
  "history": [
   {
    "t": "2026-12-29T16:59:32+00:00",
@@ -31,14 +31,20 @@
    "state": "running",
    "step": 0,
    "msg": "started"
+  },
+  {
+   "t": "2027-01-02T11:20:23+00:00",
+   "state": "blocked",
+   "step": 0,
+   "msg": "make rr-build denied by Bash permission; build not run; no rr results"
   }
  ],
  "task": "rr build + N=30 JOBS=4 SEED=1000 regression",
  "steps": 3,
  "step": 0,
- "updated": "2027-01-02T11:20:19+00:00",
+ "updated": "2027-01-02T11:20:23+00:00",
  "branch": "swarm/2027-01-02-1120-rr",
- "sha": "e8566a9",
+ "sha": "0327c7d",
  "blocker": "",
  "results": {
   "jobs": 30,
